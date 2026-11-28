@@ -186,103 +186,7 @@ Implemented in `backend/app/services/external/gemini_client.py` using the offici
 
 ---
 
-## 14. Installation
-
-### Prerequisites
-- Python `3.10+`
-- Node.js `18+` (recommended `20+`) and `npm`
-- MongoDB Atlas M0 cluster connection string (free tier)
-- Optional: OpenAQ v3 API key and Google AI Studio Gemini API key
-
-### Setup
-```bash
-# 1. Clone repository
-git clone https://github.com/rishiklucky/Aervana.git
-cd Aervana
-
-# 2. Install backend dependencies
-cd backend
-python -m venv .venv
-# Windows: .venv\Scripts\activate | macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
-
-# 3. Install frontend dependencies
-cd ../frontend
-npm ci
-cp .env.example .env
-```
-
----
-
-## 15. Environment Variables
-
-Configure these in `backend/.env` locally or in the Render Web Service **Environment** panel:
-
-| Variable | Required | Purpose | Example / Production Value |
-| :--- | :---: | :--- | :--- |
-| `ENVIRONMENT` | Yes | Controls runtime mode & strict secret enforcement | `production` (or `development` locally) |
-| `MONGODB_URI` | Yes | MongoDB Atlas SRV connection string | `mongodb+srv://user:pass@cluster.mongodb.net/?retryWrites=true&w=majority` |
-| `MONGODB_DB_NAME` | Yes | MongoDB database name | `aervana` |
-| `JWT_SECRET_KEY` | Yes | >= 32-char random HS256 signing secret | Generate via `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
-| `JWT_ALGORITHM` | No | Allowed: `HS256`, `HS384`, `HS512` | `HS256` |
-| `JWT_EXPIRE_MINUTES` | No | Access token lifetime (minutes) | `60` |
-| `CORS_ORIGINS` | Yes | Comma-separated explicit origins (no `*`) | `https://your-service.onrender.com` |
-| `OPENAQ_API_KEY` | Recommended | Enables live OpenAQ v3 ground monitor readings | Your OpenAQ v3 key (gracefully degrades without it) |
-| `GEMINI_API_KEY` | Recommended | Enables natural-language AI explanations & chat | Your Google AI Studio key (falls back deterministically if omitted) |
-| `GEMINI_MODEL` | No | Primary Gemini model | `gemini-4-hydrogen` |
-| `GEMINI_FALLBACK_MODELS` | No | Ordered comma-separated fallback model chain | `gemini-4-hydrogen,gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3-flash-preview,gemini-2.5-flash,gemini-2.5-flash-lite` |
-| `ENV_CACHE_TTL_MINUTES` | No | Snapshot cache duration in MongoDB | `20` |
-| `RATE_LIMIT_AUTH_PER_MINUTE` | No | Auth endpoint brute-force limit per IP/min | `15` |
-| `RATE_LIMIT_AI_PER_MINUTE` | No | AI/explain endpoint quota limit per IP/min | `10` |
-| `VITE_API_BASE_URL` | Build-time | API base path baked into React bundle | `/api/v1` (single service & Vite proxy) |
-| `VITE_APP_NAME` | Build-time | Frontend display name | `Aervana` |
-
----
-
-## 16. Running Frontend & Backend
-
-### Development Mode (Hot Reload)
-```bash
-# Terminal 1 — FastAPI Backend (port 8000)
-cd backend
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-
-# Terminal 2 — Vite React Dev Server (port 5173, proxies /api -> 8000)
-cd frontend
-npm run dev
-```
-
-### Single-Web-Service Mode (Production Mirror)
-```bash
-# From repository root:
-npm ci --prefix frontend && npm run build --prefix frontend
-uvicorn --app-dir backend app.main:app --host 0.0.0.0 --port 8000
-```
-When `frontend/dist/index.html` exists, FastAPI automatically serves static bundles at `/assets/*`, handles SPA deep-route fallbacks (`/` -> `/dashboard`, `/my-plan`, etc.), and serves `/api/v1/*` and `/docs` from a single process.
-
----
-
-## 17. Testing
-
-```bash
-# Backend unit, integration, decision-engine, security, efficiency & deployment suites
-cd backend
-python -m pytest -v
-
-# Frontend unit & component workflow suite + production build check
-cd ../frontend
-npm test
-npm run build
-```
-
-Observed results after final changes:
-- Backend: **`57 passed`** across `test_phase1` through `test_phase10`.
-- Frontend: **`13 passed`** in Vitest + clean `vite build`.
-
----
-
-## 18. Security
+## 14. Security
 
 - **Password Storage:** Argon2id (`time_cost=2`, `memory_cost=65536`, `parallelism=2`) with constant-work dummy verification when an unknown email logs in to mitigate email-enumeration timing channels.
 - **Session & Token Protection:** Signed HS256 JWT tokens with `sub`, `jti`, `iat`, and explicit expiration; logged-out `jti` values persist in `revoked_tokens` (MongoDB TTL-indexed); production configuration fails fast on weak or default `JWT_SECRET_KEY` values or `none` algorithm.
@@ -291,7 +195,7 @@ Observed results after final changes:
 
 ---
 
-## 19. Application Views
+## 15. Application Views
 
 Aervana provides 11 responsive views validated across `320px–1920px`:
 
@@ -307,59 +211,7 @@ Aervana provides 11 responsive views validated across `320px–1920px`:
 
 ---
 
-## 20. Deployment (Single Web Service on Render Free Tier)
-
-### Step-by-Step Deployment Guide
-
-1. **Prepare MongoDB Atlas (Free M0 Tier):**
-   - Create an M0 Free cluster in MongoDB Atlas.
-   - Create a database user with read/write access on the `aervana` database.
-   - Under **Network Access**, allow connections from your Render service outbound IPs (or `0.0.0.0/0` for Render free tier dynamic egress).
-   - Copy the SRV URI (`mongodb+srv://<username>:<password>@<cluster>.mongodb.net/?retryWrites=true&w=majority`).
-
-2. **Push Code to GitHub:**
-   - Ensure `backend/.env` and `frontend/.env` are untracked (`git status` shows clean ignores) and push `main` to `https://github.com/rishiklucky/Aervana`.
-
-3. **Create the Single Web Service on Render:**
-   - Log in to [Render](https://render.com) -> **New +** -> **Web Service** (or **Blueprint** using the included [render.yaml](file:///c:/MRU/4-2/Aervana/render.yaml)).
-   - Connect your GitHub repository (`rishiklucky/Aervana`), branch `main`, runtime **Python 3**, plan **Free**.
-   - **Build Command:**
-     ```bash
-     pip install -r backend/requirements.txt && npm ci --prefix frontend && npm run build --prefix frontend
-     ```
-   - **Start Command:**
-     ```bash
-     uvicorn --app-dir backend app.main:app --host 0.0.0.0 --port $PORT
-     ```
-   - **Health Check Path:** `/api/v1/health`
-
-4. **Set Production Environment Variables in Render:**
-   - `ENVIRONMENT` = `production`
-   - `PYTHON_VERSION` = `3.11.9`
-   - `NODE_VERSION` = `20.18.0`
-   - `VITE_API_BASE_URL` = `/api/v1`
-   - `VITE_APP_NAME` = `Aervana`
-   - `MONGODB_URI` = *(your Atlas connection URI)*
-   - `MONGODB_DB_NAME` = `aervana`
-   - `JWT_SECRET_KEY` = *(32+ byte random token)*
-   - `JWT_ALGORITHM` = `HS256`
-   - `JWT_EXPIRE_MINUTES` = `60`
-   - `CORS_ORIGINS` = `https://<your-render-service>.onrender.com`
-   - `OPENAQ_API_KEY` = *(your OpenAQ v3 API key)*
-   - `GEMINI_API_KEY` = *(your Google AI Studio Gemini API key)*
-   - `GEMINI_MODEL` = `gemini-4-hydrogen`
-   - `GEMINI_FALLBACK_MODELS` = `gemini-4-hydrogen,gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3-flash-preview,gemini-2.5-flash,gemini-2.5-flash-lite`
-   - `ENV_CACHE_TTL_MINUTES` = `20`
-   - `RATE_LIMIT_AUTH_PER_MINUTE` = `15`
-   - `RATE_LIMIT_AI_PER_MINUTE` = `10`
-
-5. **Post-Deploy Verification:**
-   - Open `https://<your-render-service>.onrender.com/api/v1/health` and confirm `status: "ok"` and `database.status: "connected"`.
-   - Open `https://<your-render-service>.onrender.com/`, register a test account, verify dashboard telemetry, maps, plan generation, AI chat, simulator, and browser refresh on `/dashboard`.
-
----
-
-## 21. Limitations
+## 16. Limitations
 
 - **Free-Tier Cold Starts:** Render free-tier web services spin down after idle periods (~30–60s cold boot on the first request).
 - **In-Process L1 Caches & Rate Limiters:** Single-process memory caches reset across service restarts and are not shared if horizontally scaled across multiple workers without Redis.
@@ -368,7 +220,7 @@ Aervana provides 11 responsive views validated across `320px–1920px`:
 
 ---
 
-## 22. Future Improvements
+## 17. Future Improvements
 
 - Push/email advisory notifications wired to threshold crossings (`daily_summary_opt_in`).
 - Redis-backed distributed rate limiting and shared L1 environmental caching for multi-worker deployments.
