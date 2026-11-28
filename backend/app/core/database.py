@@ -67,6 +67,7 @@ class DatabaseManager:
         )
         db["impact_simulations"].create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
         db["sustainability_logs"].create_index([("user_id", ASCENDING), ("date", DESCENDING)])
+        db["user_goals"].create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
         db["ai_conversations"].create_index([("user_id", ASCENDING), ("updated_at", DESCENDING)])
         db["community_challenges"].create_index([("slug", ASCENDING)], unique=True)
         db["challenge_participations"].create_index(

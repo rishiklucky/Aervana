@@ -109,6 +109,10 @@ class InMemoryCollection:
                 return SimpleNamespace(deleted_count=1)
         return SimpleNamespace(deleted_count=0)
 
+    def count_documents(self, query: dict | None = None) -> int:
+        q = query or {}
+        return sum(1 for doc in self._docs if self._matches(doc, q))
+
 
 class InMemoryDatabase:
     """Minimal PyMongo Database double for isolated integration tests."""

@@ -5,6 +5,7 @@ import * as actionPlanApi from '../api/actionPlanApi';
 import * as aiApi from '../api/aiApi';
 import * as authApi from '../api/authApi';
 import { fetchBootstrapMeta, fetchHealth, setAuthToken } from '../api/client';
+import * as communityApi from '../api/communityApi';
 import * as envApi from '../api/environmentApi';
 import * as profileApi from '../api/profileApi';
 import * as simulatorApi from '../api/simulatorApi';
@@ -56,6 +57,17 @@ vi.mock('../api/simulatorApi', () => ({
   fetchSimulationHistory: vi.fn(),
   deleteSimulation: vi.fn(),
   explainSimulation: vi.fn(),
+}));
+
+vi.mock('../api/communityApi', () => ({
+  fetchCommunityOverview: vi.fn(),
+  joinCommunityChallenge: vi.fn(),
+  leaveCommunityChallenge: vi.fn(),
+  recordChallengeProgress: vi.fn(),
+  createSustainabilityLog: vi.fn(),
+  createPersonalGoal: vi.fn(),
+  updatePersonalGoalProgress: vi.fn(),
+  deletePersonalGoal: vi.fn(),
 }));
 
 vi.mock('../api/authApi', () => ({
@@ -454,6 +466,30 @@ beforeEach(() => {
     scientific_boundaries: [],
   });
   simulatorApi.fetchSimulationHistory.mockResolvedValue([]);
+  communityApi.fetchCommunityOverview.mockResolvedValue({
+    summary: {
+      completed_actions_total: 0,
+      total_plan_actions: 0,
+      action_completion_rate_pct: 0,
+      challenges_joined: 0,
+      challenges_completed: 0,
+      community_participants_total: 0,
+      goals_total: 0,
+      goals_completed: 0,
+      simulator_scenarios_count: 0,
+      co2_from_actions_kg: 0,
+      co2_from_logs_kg: 0,
+      total_verified_co2_saved_kg: 0,
+    },
+    challenges: [],
+    goals: [],
+    achievements: [],
+    weekly_progress: [],
+    monthly_progress: [],
+    activity_history: [],
+    recommendation_history: [],
+    honesty_note: 'All metrics reflect real stored database records.',
+  });
 });
 
 afterEach(() => {
@@ -854,6 +890,133 @@ describe('Phase 2 & 3 Auth, Environmental Telemetry, Charts & Leaflet Map', () =
     fireEvent.click(screen.getByRole('button', { name: /Delete scenario Petrol to Transit Commute/i }));
     await waitFor(() => {
       expect(simulatorApi.deleteSimulation).toHaveBeenCalledWith('sim_test_1');
+    });
+  });
+
+  it('renders CommunityPage analytics, real challenges, goals, achievements & history', async () => {
+    setAuthToken('jwt-abc');
+    authApi.fetchCurrentSession.mockResolvedValue(MOCK_BUNDLE);
+
+    const baseOverview = {
+      summary: {
+        completed_actions_total: 3,
+        total_plan_actions: 5,
+        action_completion_rate_pct: 60,
+        challenges_joined: 1,
+        challenges_completed: 0,
+        community_participants_total: 1,
+        goals_total: 1,
+        goals_completed: 0,
+        simulator_scenarios_count: 1,
+        co2_from_actions_kg: 2.4,
+        co2_from_logs_kg: 1.54,
+        total_verified_co2_saved_kg: 3.94,
+      },
+      challenges: [
+        {
+          id: 'chal_walk_cycle',
+          slug: 'walk-cycle-short-trips',
+          title: 'Walk or cycle for short trips',
+          description: 'Replace short car trips with walking or cycling.',
+          category: 'active_travel',
+          category_label: 'Active Travel',
+          unit: 'short trips',
+          target_count: 4,
+          co2_per_unit_kg: 0.77,
+          participant_count: 1,
+          joined: false,
+          progress_count: 0,
+          progress_pct: 0,
+          completed: false,
+        },
+      ],
+      goals: [
+        {
+          id: 'goal_1',
+          user_id: 'user-1',
+          title: 'Walk local errands',
+          category: 'active_travel',
+          target_value: 4,
+          current_value: 2,
+          unit: 'trips',
+          progress_pct: 50,
+          completed: false,
+          created_at: '2026-11-28T10:00:00Z',
+          updated_at: '2026-11-28T10:00:00Z',
+        },
+      ],
+      achievements: [
+        {
+          id: 'first_clean_step',
+          title: 'First Clean Step',
+          description: 'Completed your first eco action.',
+          criteria: '1+ action or log',
+          unlocked: true,
+          progress_label: '1 / 1',
+        },
+      ],
+      weekly_progress: [
+        { label: 'Sat 28', completed_actions: 3, activity_checkins: 2, co2_saved_kg: 3.94 },
+      ],
+      monthly_progress: [
+        { label: 'This Wk', completed_actions: 3, activity_checkins: 2, co2_saved_kg: 3.94 },
+      ],
+      activity_history: [
+        {
+          id: 'log_1',
+          activity_type: 'active_travel',
+          title: 'Walked for groceries',
+          units: 2,
+          co2_saved_kg: 1.54,
+          date: '2026-11-28',
+          created_at: '2026-11-28T12:00:00Z',
+        },
+      ],
+      recommendation_history: [
+        {
+          id: 'plan_1',
+          plan_date: '2026-11-28',
+          location_name: 'South Delhi · Hauz Khas',
+          aqi_value: 146,
+          aqi_category: 'Unhealthy for Sensitive Groups',
+          completed: 3,
+          total: 5,
+          completion_rate_pct: 60,
+        },
+      ],
+      honesty_note: 'All metrics reflect real stored database records only.',
+    };
+
+    communityApi.fetchCommunityOverview.mockResolvedValue(baseOverview);
+    communityApi.joinCommunityChallenge.mockResolvedValue({ ...baseOverview.challenges[0], joined: true, participant_count: 1 });
+    communityApi.createPersonalGoal.mockResolvedValue(baseOverview.goals[0]);
+
+    await renderApp('/community');
+    expect(
+      await screen.findByRole(
+        'heading',
+        { level: 1, name: 'Community, Challenges & Analytics' },
+        { timeout: 4000 }
+      )
+    ).toBeInTheDocument();
+
+    expect(await screen.findByText('3.94 kg')).toBeInTheDocument();
+    expect(screen.getByText('First Clean Step')).toBeInTheDocument();
+    expect(screen.getByText('Walked for groceries')).toBeInTheDocument();
+    expect(screen.getByText('All metrics reflect real stored database records only.')).toBeInTheDocument();
+
+    // Join challenge & create goal
+    fireEvent.click(screen.getByRole('button', { name: 'Join Challenge' }));
+    await waitFor(() => {
+      expect(communityApi.joinCommunityChallenge).toHaveBeenCalledWith('chal_walk_cycle');
+    });
+
+    fireEvent.change(screen.getByLabelText('New goal title'), {
+      target: { value: 'Take bicycle to metro' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Add Goal/i }));
+    await waitFor(() => {
+      expect(communityApi.createPersonalGoal).toHaveBeenCalled();
     });
   });
 });

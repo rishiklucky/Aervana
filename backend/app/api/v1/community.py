@@ -1,0 +1,175 @@
+"""Protected API routes for community challenges, personal goals, logs & analytics."""
+
+from typing import List
+
+from fastapi import APIRouter, Depends, status
+from pymongo.database import Database
+
+from app.core.database import get_db
+from app.core.security import get_current_user
+from app.models.community import (
+    ChallengeItemResponse,
+    ChallengeProgressUpdateRequest,
+    CommunityAnalyticsOverviewResponse,
+    SustainabilityLogCreateRequest,
+    SustainabilityLogItem,
+    UserGoalCreateRequest,
+    UserGoalItem,
+    UserGoalProgressRequest,
+)
+from app.services.community_service import (
+    build_community_analytics_overview,
+    create_sustainability_log,
+    create_user_goal,
+    delete_user_goal,
+    join_challenge,
+    leave_challenge,
+    list_challenges_for_user,
+    list_user_goals,
+    record_challenge_progress,
+    update_user_goal_progress,
+)
+
+router = APIRouter(prefix="/community", tags=["Community & Analytics"])
+
+
+@router.get(
+    "/overview",
+    response_model=CommunityAnalyticsOverviewResponse,
+    summary="Get complete challenges, goals, achievements, logs & weekly/monthly analytics",
+)
+async def read_community_overview(
+    current_user: dict = Depends(get_current_user),
+    db: Database = Depends(get_db),
+) -> CommunityAnalyticsOverviewResponse:
+    return build_community_analytics_overview(db=db, user_id=str(current_user["id"]))
+
+
+@router.get(
+    "/challenges",
+    response_model=List[ChallengeItemResponse],
+    summary="List sustainability challenges with real cohort counts and user progress",
+)
+async def read_challenges(
+    current_user: dict = Depends(get_current_user),
+    db: Database = Depends(get_db),
+) -> List[ChallengeItemResponse]:
+    return list_challenges_for_user(db=db, user_id=str(current_user["id"]))
+
+
+@router.post(
+    "/challenges/{challenge_id}/join",
+    response_model=ChallengeItemResponse,
+    summary="Join a community challenge",
+)
+async def post_join_challenge(
+    challenge_id: str,
+    current_user: dict = Depends(get_current_user),
+    db: Database = Depends(get_db),
+) -> ChallengeItemResponse:
+    return join_challenge(db=db, user_id=str(current_user["id"]), challenge_id=challenge_id)
+
+
+@router.post(
+    "/challenges/{challenge_id}/leave",
+    response_model=ChallengeItemResponse,
+    summary="Leave a joined community challenge",
+)
+async def post_leave_challenge(
+    challenge_id: str,
+    current_user: dict = Depends(get_current_user),
+    db: Database = Depends(get_db),
+) -> ChallengeItemResponse:
+    return leave_challenge(db=db, user_id=str(current_user["id"]), challenge_id=challenge_id)
+
+
+@router.post(
+    "/challenges/{challenge_id}/progress",
+    response_model=ChallengeItemResponse,
+    summary="Increment progress on a challenge and record activity history",
+)
+async def post_challenge_progress(
+    challenge_id: str,
+    payload: ChallengeProgressUpdateRequest = ChallengeProgressUpdateRequest(),
+    current_user: dict = Depends(get_current_user),
+    db: Database = Depends(get_db),
+) -> ChallengeItemResponse:
+    return record_challenge_progress(
+        db=db,
+        user_id=str(current_user["id"]),
+        challenge_id=challenge_id,
+        increment=payload.increment,
+        note=payload.note,
+    )
+
+
+@router.post(
+    "/logs",
+    response_model=SustainabilityLogItem,
+    status_code=status.HTTP_201_CREATED,
+    summary="Log a sustainable lifestyle activity",
+)
+async def post_sustainability_log(
+    payload: SustainabilityLogCreateRequest,
+    current_user: dict = Depends(get_current_user),
+    db: Database = Depends(get_db),
+) -> SustainabilityLogItem:
+    return create_sustainability_log(db=db, user_id=str(current_user["id"]), payload=payload)
+
+
+@router.get(
+    "/goals",
+    response_model=List[UserGoalItem],
+    summary="List user's personal sustainability goals",
+)
+async def read_goals(
+    current_user: dict = Depends(get_current_user),
+    db: Database = Depends(get_db),
+) -> List[UserGoalItem]:
+    return list_user_goals(db=db, user_id=str(current_user["id"]))
+
+
+@router.post(
+    "/goals",
+    response_model=UserGoalItem,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a personal sustainability goal",
+)
+async def post_goal(
+    payload: UserGoalCreateRequest,
+    current_user: dict = Depends(get_current_user),
+    db: Database = Depends(get_db),
+) -> UserGoalItem:
+    return create_user_goal(db=db, user_id=str(current_user["id"]), payload=payload)
+
+
+@router.patch(
+    "/goals/{goal_id}",
+    response_model=UserGoalItem,
+    summary="Update progress on a personal sustainability goal",
+)
+async def patch_goal(
+    goal_id: str,
+    payload: UserGoalProgressRequest,
+    current_user: dict = Depends(get_current_user),
+    db: Database = Depends(get_db),
+) -> UserGoalItem:
+    return update_user_goal_progress(
+        db=db,
+        user_id=str(current_user["id"]),
+        goal_id=goal_id,
+        payload=payload,
+    )
+
+
+@router.delete(
+    "/goals/{goal_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete a personal sustainability goal",
+)
+async def remove_goal(
+    goal_id: str,
+    current_user: dict = Depends(get_current_user),
+    db: Database = Depends(get_db),
+) -> None:
+    delete_user_goal(db=db, user_id=str(current_user["id"]), goal_id=goal_id)
