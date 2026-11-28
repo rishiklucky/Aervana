@@ -7,6 +7,7 @@ import * as authApi from '../api/authApi';
 import { fetchBootstrapMeta, fetchHealth, setAuthToken } from '../api/client';
 import * as envApi from '../api/environmentApi';
 import * as profileApi from '../api/profileApi';
+import * as simulatorApi from '../api/simulatorApi';
 import { AuthProvider } from '../context/AuthContext';
 import { EnvironmentProvider } from '../context/EnvironmentContext';
 import AppRouter from '../router';
@@ -47,6 +48,14 @@ vi.mock('../api/actionPlanApi', () => ({
   updateActionStatus: vi.fn(),
   explainPlanAction: vi.fn(),
   fetchActionPlanHistory: vi.fn(),
+}));
+
+vi.mock('../api/simulatorApi', () => ({
+  fetchSimulatorMethodology: vi.fn(),
+  calculateImpactSimulation: vi.fn(),
+  fetchSimulationHistory: vi.fn(),
+  deleteSimulation: vi.fn(),
+  explainSimulation: vi.fn(),
 }));
 
 vi.mock('../api/authApi', () => ({
@@ -435,6 +444,16 @@ beforeEach(() => {
     ],
   });
   aiApi.fetchConversations.mockResolvedValue([]);
+  simulatorApi.fetchSimulatorMethodology.mockResolvedValue({
+    transport_factors: {},
+    vehicle_size_multipliers: {},
+    grid_intensity_factors: {},
+    plant_meal_swap_kg_co2e: 2.5,
+    ev_kwh_per_km: 0.15,
+    formulas: ['Weekly Commute Avoided = max(0, EF_base - EF_alt) * Distance * Trips'],
+    scientific_boundaries: [],
+  });
+  simulatorApi.fetchSimulationHistory.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -723,6 +742,118 @@ describe('Phase 2 & 3 Auth, Environmental Telemetry, Charts & Leaflet Map', () =
     fireEvent.click(screen.getByRole('button', { name: 'Delete Renamed Delhi Chat' }));
     await waitFor(() => {
       expect(aiApi.deleteConversation).toHaveBeenCalledWith('conv_test_1');
+    });
+  });
+
+  it('renders ImpactSimulatorPage, computes & saves scenario, shows charts, boundaries, explanation & deletes history', async () => {
+    setAuthToken('jwt-abc');
+    authApi.fetchCurrentSession.mockResolvedValue(MOCK_BUNDLE);
+
+    const mockSimResult = {
+      id: 'sim_test_1',
+      user_id: 'user-1',
+      scenario_label: 'Petrol to Transit Commute',
+      inputs: {
+        scenario_label: 'Petrol to Transit Commute',
+        baseline_mode: 'petrol_car',
+        alternative_mode: 'metro_transit',
+        trip_distance_km: 9,
+        trips_per_week: 10,
+        baseline_passengers: 1,
+        alternative_passengers: 1,
+        vehicle_size: 'standard',
+        grid_profile: 'mixed_average',
+        electricity_kwh_saved_weekly: 10,
+        plant_forward_meals_weekly: 2,
+        save_to_history: true,
+      },
+      baseline_factor: 0.192,
+      alternative_factor: 0.035,
+      weekly_distance_km: 90,
+      commute_per_trip_base_kg: 1.73,
+      commute_per_trip_alt_kg: 0.32,
+      baseline_weekly_total_kg: 17.28,
+      alternative_weekly_total_kg: 3.15,
+      commute_weekly_saved_kg: 14.13,
+      electricity_weekly_saved_kg: 4.33,
+      lifestyle_weekly_saved_kg: 5.0,
+      total_weekly_saved_kg: 23.46,
+      total_monthly_saved_kg: 101.6,
+      total_yearly_saved_kg: 1219.9,
+      reduction_pct: 82,
+      mode_comparisons: [
+        { mode: 'petrol_car', label: 'Petrol vehicle', effective_factor_kg_per_km: 0.192, weekly_co2_kg: 17.28, yearly_co2_kg: 898.6 },
+        { mode: 'metro_transit', label: 'Public transportation', effective_factor_kg_per_km: 0.035, weekly_co2_kg: 3.15, yearly_co2_kg: 163.8 },
+      ],
+      assumptions: [
+        {
+          name: 'Baseline transport factor',
+          value: '0.192',
+          unit: 'kg CO2e/p-km',
+          source: 'UK DESNZ / DEFRA & US EPA Emission Factors Hub',
+          notes: 'Petrol vehicle (standard, 1 pax)',
+        },
+      ],
+      scientific_boundaries: {
+        carbon_emissions: 'Estimated 23.46 kg CO2e/week avoided.',
+        local_pollutants: 'Cuts direct tailpipe NOx and exhaust PM2.5 along travel routes.',
+        personal_exposure: 'Quieter parallel lanes minimize traffic inhalation.',
+        ambient_aqi: 'Individual trips do not alter neighborhood ambient AQI station readings in isolation.',
+      },
+      saved: true,
+      created_at: '2026-11-28T18:30:00Z',
+    };
+
+    simulatorApi.calculateImpactSimulation.mockResolvedValue(mockSimResult);
+    simulatorApi.fetchSimulationHistory
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: 'sim_test_1',
+          scenario_label: 'Petrol to Transit Commute',
+          baseline_mode: 'petrol_car',
+          alternative_mode: 'metro_transit',
+          trip_distance_km: 9,
+          trips_per_week: 10,
+          total_weekly_saved_kg: 23.46,
+          total_yearly_saved_kg: 1219.9,
+          reduction_pct: 82,
+          created_at: '2026-11-28T18:30:00Z',
+        },
+      ]);
+    simulatorApi.explainSimulation.mockResolvedValue({
+      simulation_id: 'sim_test_1',
+      ai_provider_status: 'fallback_deterministic',
+      explanation: 'Grounded explanation citing 23.46 kg CO2e/week avoided cleanly.',
+      practical_takeaways: ['Commute shift saves 14.13 kg CO2e/week.'],
+    });
+    simulatorApi.deleteSimulation.mockResolvedValue(undefined);
+
+    await renderApp('/impact-simulator');
+    expect(
+      await screen.findByRole(
+        'heading',
+        { level: 1, name: 'Sustainable Lifestyle & Impact Simulator' },
+        { timeout: 4000 }
+      )
+    ).toBeInTheDocument();
+
+    expect(await screen.findByText('23.46 kg')).toBeInTheDocument();
+    expect(screen.getByText('Scientific Impact Boundaries')).toBeInTheDocument();
+    expect(screen.getAllByTestId('recharts-barchart').length).toBeGreaterThanOrEqual(2);
+
+    // Save scenario into history & generate explanation
+    fireEvent.click(screen.getByRole('button', { name: /Calculate & Save Scenario/i }));
+    expect(await screen.findByText('1 saved scenario(s)')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Explain Calculated Impact/i }));
+    expect(
+      await screen.findByText('Grounded explanation citing 23.46 kg CO2e/week avoided cleanly.')
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Delete scenario Petrol to Transit Commute/i }));
+    await waitFor(() => {
+      expect(simulatorApi.deleteSimulation).toHaveBeenCalledWith('sim_test_1');
     });
   });
 });
