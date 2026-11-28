@@ -2,9 +2,8 @@ import { LogOut, X } from 'lucide-react';
 import { useEffect } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import BackendStatusPill from '../common/BackendStatusPill';
 import BrandLogo from '../common/BrandLogo';
-import { PRIMARY_NAV_ITEMS, SECONDARY_NAV_ITEMS } from './navItems';
+import { PRIMARY_NAV_ITEMS } from './navItems';
 
 export default function NavigationDrawer({ open, onClose }) {
   const { logout } = useAuth();
@@ -75,21 +74,10 @@ export default function NavigationDrawer({ open, onClose }) {
           </nav>
 
           <div className="pt-md border-t border-outline-variant flex flex-col gap-xs">
-            {SECONDARY_NAV_ITEMS.map(({ label, to, icon: Icon }) => (
-              <NavLink
-                key={to}
-                to={to}
-                onClick={onClose}
-                className="min-h-[44px] flex items-center gap-md px-md py-sm rounded-md font-label text-label-md text-on-surface-variant hover:bg-surface-container-low"
-              >
-                <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>{label}</span>
-              </NavLink>
-            ))}
             <button
               type="button"
               onClick={handleLogout}
-              className="min-h-[44px] flex items-center gap-md px-md py-sm rounded-md font-label text-label-md text-on-surface-variant hover:bg-warning-orange/15 hover:text-on-surface text-left"
+              className="min-h-[44px] flex items-center gap-md px-md py-sm rounded-md font-label text-label-md text-on-surface-variant hover:bg-warning-orange/15 hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary text-left"
             >
               <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Sign Out</span>
@@ -97,8 +85,7 @@ export default function NavigationDrawer({ open, onClose }) {
           </div>
         </div>
 
-        <div className="pt-md border-t border-outline-variant flex flex-col gap-sm">
-          <BackendStatusPill showAction />
+        <div className="pt-md border-t border-outline-variant">
           <p className="font-body text-body-sm text-on-surface-variant">
             Account &amp; family context connected to MongoDB Atlas.
           </p>

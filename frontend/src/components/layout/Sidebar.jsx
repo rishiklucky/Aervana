@@ -2,7 +2,7 @@ import { LogOut } from 'lucide-react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import BrandLogo from '../common/BrandLogo';
-import { PRIMARY_NAV_ITEMS, SECONDARY_NAV_ITEMS } from './navItems';
+import { PRIMARY_NAV_ITEMS } from './navItems';
 
 export default function Sidebar() {
   const { logout } = useAuth();
@@ -56,23 +56,12 @@ export default function Sidebar() {
         </div>
 
         <div className="flex flex-col items-center gap-xs w-full">
-          {SECONDARY_NAV_ITEMS.map(({ label, to, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              title={label}
-              aria-label={label}
-              className="w-11 h-11 rounded-md flex items-center justify-center text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-state-change"
-            >
-              <Icon className="w-5 h-5" aria-hidden="true" />
-            </NavLink>
-          ))}
           <button
             type="button"
             onClick={handleLogout}
             title="Sign Out"
             aria-label="Sign Out"
-            className="w-11 h-11 rounded-md flex items-center justify-center text-on-surface-variant hover:bg-warning-orange/15 hover:text-on-surface transition-colors duration-state-change"
+            className="w-11 h-11 rounded-md flex items-center justify-center text-on-surface-variant hover:bg-warning-orange/15 hover:text-on-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
           >
             <LogOut className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -111,30 +100,10 @@ export default function Sidebar() {
           </nav>
 
           <div className="pt-md border-t border-outline-variant flex flex-col gap-xs">
-            <span className="px-md font-label text-label-sm text-on-surface-variant">
-              Workspace Setup
-            </span>
-            {SECONDARY_NAV_ITEMS.map(({ label, to, icon: Icon }) => (
-              <NavLink
-                key={to}
-                to={to}
-                className={({ isActive }) =>
-                  [
-                    'flex items-center gap-md px-md py-sm rounded-md font-label text-label-md transition-colors duration-state-change',
-                    isActive
-                      ? 'bg-primary-container text-primary'
-                      : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface',
-                  ].join(' ')
-                }
-              >
-                <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span className="truncate">{label}</span>
-              </NavLink>
-            ))}
             <button
               type="button"
               onClick={handleLogout}
-              className="flex items-center gap-md px-md py-sm rounded-md font-label text-label-md text-on-surface-variant hover:bg-warning-orange/15 hover:text-on-surface transition-colors duration-state-change text-left"
+              className="flex items-center gap-md px-md py-sm rounded-md font-label text-label-md text-on-surface-variant hover:bg-warning-orange/15 hover:text-on-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary text-left"
             >
               <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Sign Out</span>

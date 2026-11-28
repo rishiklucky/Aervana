@@ -2,10 +2,8 @@ import {
   Calculator,
   Home,
   LayoutDashboard,
-  Leaf,
   ListChecks,
   Settings,
-  SlidersHorizontal,
   Sparkles,
   User,
   Users,
@@ -20,11 +18,6 @@ export const PRIMARY_NAV_ITEMS = [
   { label: 'Impact Simulator', shortLabel: 'Simulator', to: '/impact-simulator', icon: Calculator },
   { label: 'Community', shortLabel: 'Community', to: '/community', icon: Users },
   { label: 'Profile & Settings', shortLabel: 'Settings', to: '/settings', icon: Settings },
-];
-
-export const SECONDARY_NAV_ITEMS = [
-  { label: 'Household Setup', to: '/onboarding', icon: SlidersHorizontal },
-  { label: 'Landing Page', to: '/', icon: Leaf },
 ];
 
 export const MOBILE_BOTTOM_TABS = [

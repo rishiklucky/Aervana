@@ -10,7 +10,6 @@ import {
   Users,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import BackendStatusPill from '../components/common/BackendStatusPill';
 import BrandLogo from '../components/common/BrandLogo';
 import Button from '../components/common/Button';
 import Card from '../components/common/Card';
@@ -98,7 +97,6 @@ export default function LandingPage() {
             <div className="lg:col-span-6 flex flex-col gap-lg">
               <div className="flex flex-wrap items-center gap-sm">
                 <StatusBadge tone="good" label="Intelligent Environmental Companion" />
-                <BackendStatusPill />
               </div>
 
               <h1 className="font-display text-display-lg-mobile lg:text-display-lg text-on-surface">
@@ -162,7 +160,7 @@ export default function LandingPage() {
                     <div className="flex flex-col min-w-0">
                       <div className="flex items-center gap-sm flex-wrap">
                         <span className="font-title text-title-md text-on-surface">
-                          South Delhi · Sample Preview
+                          Hyderabad
                         </span>
                         <StatusBadge tone="moderate" label="Moderate" showIcon={false} />
                       </div>

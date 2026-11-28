@@ -1,7 +1,6 @@
 import { Check, LogOut } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import BackendStatusPill from '../components/common/BackendStatusPill';
 import Button from '../components/common/Button';
 import Card from '../components/common/Card';
 import InputField from '../components/common/InputField';
@@ -28,7 +27,6 @@ export default function ProfileSettingsPage() {
     user,
     familyProfile,
     preferences,
-    backendState,
     updateAccount,
     saveFamilyProfile,
     saveUserPreferences,
@@ -563,18 +561,6 @@ export default function ProfileSettingsPage() {
                 ) : null}
               </div>
             </form>
-          </Card>
-
-          <Card variant="ivory" className="flex flex-col gap-md">
-            <div className="flex items-center justify-between gap-sm flex-wrap">
-              <h2 className="font-title text-title-lg text-on-surface">Backend &amp; Atlas Diagnostics</h2>
-              <BackendStatusPill showAction />
-            </div>
-            <div className="flex flex-col gap-xs font-mono text-mono-sm text-on-surface-variant">
-              <span>API Version: {backendState.data?.version || '0.1.0'}</span>
-              <span>AQI Standard: {backendState.meta?.aqi_standard || 'US EPA 40 CFR Part 58'}</span>
-              <span>MongoDB Atlas: {backendState.data?.database?.status || 'Checking'}</span>
-            </div>
           </Card>
         </div>
       </div>

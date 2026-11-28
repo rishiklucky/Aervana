@@ -1,4 +1,4 @@
-import { Bell, ChevronDown, MapPin, Menu, RefreshCw, Search } from 'lucide-react';
+import { ChevronDown, MapPin, Menu, RefreshCw, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { searchLocations } from '../../api/environmentApi';
@@ -6,7 +6,6 @@ import { useAuth } from '../../context/AuthContext';
 import { useEnvironment } from '../../context/EnvironmentContext';
 import { formatLocalTime } from '../../utils/environmentFormatters';
 import { LOCATION_PRESETS } from '../../utils/profileOptions';
-import BackendStatusPill from '../common/BackendStatusPill';
 
 export default function TopHeader({ title, onOpenDrawer }) {
   const { user, updateLocation } = useAuth();
@@ -110,9 +109,6 @@ export default function TopHeader({ title, onOpenDrawer }) {
         </div>
 
         <div className="flex items-center gap-xs sm:gap-sm shrink-0">
-          <div className="hidden xl:flex">
-            <BackendStatusPill />
-          </div>
           <span className="hidden md:inline font-mono text-mono-sm text-on-surface-variant tabular-nums">
             {fetchedLabel}
           </span>
@@ -125,14 +121,6 @@ export default function TopHeader({ title, onOpenDrawer }) {
           >
             <RefreshCw className={`w-4 h-4 ${envLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
           </button>
-          <Link
-            to="/settings"
-            aria-label="Notifications and alerts"
-            className="relative inline-flex items-center justify-center w-11 h-11 rounded-full bg-surface border border-outline-variant text-on-surface hover:bg-primary-container transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
-          >
-            <Bell className="w-4 h-4" aria-hidden="true" />
-            <span aria-hidden="true" className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-warning-orange" />
-          </Link>
           <Link
             to="/settings"
             aria-label="Profile and settings"

@@ -517,12 +517,12 @@ async function renderApp(route) {
 }
 
 describe('Phase 2 & 3 Auth, Environmental Telemetry, Charts & Leaflet Map', () => {
-  it('renders LandingPage with tagline and connected API pill', async () => {
+  it('renders LandingPage with tagline cleanly without header API badge', async () => {
     await renderApp('/');
     expect(
       await screen.findByRole('heading', { name: 'Breathe Better. Live Brighter.' })
     ).toBeInTheDocument();
-    expect(await screen.findByText(/API Connected/i)).toBeInTheDocument();
+    expect(screen.queryByText(/API Connected/i)).not.toBeInTheDocument();
   });
 
   it('redirects unauthenticated access to protected /dashboard back to /login', async () => {

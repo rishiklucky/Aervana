@@ -1,7 +1,6 @@
 import { ArrowRight, Eye, EyeOff, Lock, Mail, MapPin, User } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import BackendStatusPill from '../components/common/BackendStatusPill';
 import BrandLogo from '../components/common/BrandLogo';
 import Button from '../components/common/Button';
 import Card from '../components/common/Card';
@@ -69,7 +68,6 @@ export default function RegisterPage() {
       </a>
       <header className="max-w-[1120px] w-full mx-auto flex items-center justify-between gap-md">
         <BrandLogo to="/" />
-        <BackendStatusPill />
       </header>
 
       <main id="main-content" tabIndex={-1} className="max-w-md w-full mx-auto my-xl focus:outline-none">
