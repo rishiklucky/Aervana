@@ -14,7 +14,7 @@ const VARIANT_CLASSES = {
 };
 
 const SIZE_CLASSES = {
-  sm: 'min-h-[38px] px-md py-xs text-label-md rounded',
+  sm: 'min-h-[44px] lg:min-h-[38px] px-md py-xs text-label-md rounded',
   md: 'min-h-[44px] px-lg py-sm text-label-lg rounded',
   lg: 'min-h-[48px] px-xl py-md text-label-lg rounded',
 };
@@ -31,7 +31,7 @@ export default function Button({
   const classes = [
     'inline-flex items-center justify-center gap-sm font-label transition-colors duration-state-change ease-out',
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-1',
-    'disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap',
+    'disabled:opacity-50 disabled:pointer-events-none whitespace-normal sm:whitespace-nowrap text-center',
     VARIANT_CLASSES[variant] || VARIANT_CLASSES.primary,
     SIZE_CLASSES[size] || SIZE_CLASSES.md,
     className,

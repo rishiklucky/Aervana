@@ -138,7 +138,7 @@ export function RecommendationCard({
       {/* Instructions & Reasoning */}
       <div className="grid grid-cols-1 gap-md border-t border-outline-variant pt-md lg:grid-cols-2">
         <div className="min-w-0">
-          <p className="font-label text-label-sm uppercase tracking-wider text-outline">
+          <p className="font-label text-label-sm uppercase tracking-wider text-on-surface-variant">
             Practical Instructions
           </p>
           <ul className="mt-sm space-y-sm">
@@ -157,7 +157,7 @@ export function RecommendationCard({
         </div>
 
         <div className="min-w-0 space-y-sm rounded-lg border border-outline-variant bg-surface p-md">
-          <p className="font-label text-label-sm uppercase tracking-wider text-outline">
+          <p className="font-label text-label-sm uppercase tracking-wider text-on-surface-variant">
             Reasoning & Expected Benefit
           </p>
           <p className="font-body text-body-sm text-on-surface-variant break-words">
@@ -184,7 +184,8 @@ export function RecommendationCard({
         <button
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
-          className="inline-flex items-center gap-xs font-label text-label-lg text-primary hover:text-secondary transition-colors"
+          aria-expanded={expanded}
+          className="inline-flex min-h-[44px] lg:min-h-[38px] items-center gap-xs px-xs rounded font-label text-label-lg text-primary hover:text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary transition-colors"
         >
           <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{expanded ? 'Hide data & explanation' : 'Why this & environmental data'}</span>
@@ -219,19 +220,19 @@ export function RecommendationCard({
         <div className="space-y-md rounded-lg border border-outline-variant bg-surface p-md font-body text-body-sm">
           <div className="grid grid-cols-1 gap-sm sm:grid-cols-2 lg:grid-cols-4">
             <div>
-              <span className="text-outline">AQI:</span>{' '}
+              <span className="text-on-surface-variant">AQI:</span>{' '}
               <span className="font-title text-title-md text-primary">
                 {envInfo.aqi_value != null ? `${envInfo.aqi_value} (${envInfo.aqi_category})` : 'Unavailable'}
               </span>
             </div>
             <div>
-              <span className="text-outline">PM2.5:</span>{' '}
+              <span className="text-on-surface-variant">PM2.5:</span>{' '}
               <span className="font-title text-title-md text-primary">
                 {envInfo.pm25_ugm3 != null ? `${envInfo.pm25_ugm3} µg/m³` : '—'}
               </span>
             </div>
             <div>
-              <span className="text-outline">Wind:</span>{' '}
+              <span className="text-on-surface-variant">Wind:</span>{' '}
               <span className="font-title text-title-md text-primary">
                 {envInfo.wind_speed_kmh != null
                   ? `${envInfo.wind_speed_kmh} km/h ${envInfo.wind_compass || ''}`
@@ -239,7 +240,7 @@ export function RecommendationCard({
               </span>
             </div>
             <div>
-              <span className="text-outline">Freshness:</span>{' '}
+              <span className="text-on-surface-variant">Freshness:</span>{' '}
               <span className="font-title text-title-md text-primary">
                 {freshness.label || 'Unknown'}
               </span>
@@ -292,7 +293,7 @@ export function RecommendationCard({
             </div>
           )}
 
-          <p className="text-outline break-words">
+          <p className="text-on-surface-variant break-words">
             Source: {envInfo.source || 'Environmental telemetry'} · Rule: <code>{item.rule_id}</code>
           </p>
         </div>

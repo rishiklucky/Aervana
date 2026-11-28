@@ -353,7 +353,7 @@ export default function ImpactSimulatorPage() {
               step={0.5}
               value={form.trip_distance_km}
               onChange={(e) => updateField('trip_distance_km', parseFloat(e.target.value))}
-              className="w-full accent-secondary min-h-[36px]"
+              className="w-full accent-secondary min-h-[44px] lg:min-h-[36px]"
             />
           </label>
 
@@ -370,7 +370,7 @@ export default function ImpactSimulatorPage() {
               max={30}
               value={form.trips_per_week}
               onChange={(e) => updateField('trips_per_week', parseInt(e.target.value, 10))}
-              className="w-full accent-secondary min-h-[36px]"
+              className="w-full accent-secondary min-h-[44px] lg:min-h-[36px]"
             />
           </label>
 
@@ -461,7 +461,7 @@ export default function ImpactSimulatorPage() {
                 max={100}
                 value={form.electricity_kwh_saved_weekly}
                 onChange={(e) => updateField('electricity_kwh_saved_weekly', parseFloat(e.target.value))}
-                className="w-full accent-secondary min-h-[36px]"
+                className="w-full accent-secondary min-h-[44px] lg:min-h-[36px]"
               />
             </label>
 
@@ -469,14 +469,14 @@ export default function ImpactSimulatorPage() {
               <button
                 type="button"
                 onClick={() => updateField('electricity_kwh_saved_weekly', 14)}
-                className="rounded-full border border-outline-variant bg-surface px-sm py-xs font-label text-label-sm text-on-surface-variant hover:border-secondary"
+                className="min-h-[44px] lg:min-h-[36px] rounded-full border border-outline-variant bg-surface px-md py-xs font-label text-label-sm text-on-surface-variant hover:border-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
               >
                 AC +2°C (~14 kWh/wk)
               </button>
               <button
                 type="button"
                 onClick={() => updateField('electricity_kwh_saved_weekly', 5)}
-                className="rounded-full border border-outline-variant bg-surface px-sm py-xs font-label text-label-sm text-on-surface-variant hover:border-secondary"
+                className="min-h-[44px] lg:min-h-[36px] rounded-full border border-outline-variant bg-surface px-md py-xs font-label text-label-sm text-on-surface-variant hover:border-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
               >
                 Standby strips (~5 kWh/wk)
               </button>
@@ -497,7 +497,7 @@ export default function ImpactSimulatorPage() {
                 max={14}
                 value={form.plant_forward_meals_weekly}
                 onChange={(e) => updateField('plant_forward_meals_weekly', parseInt(e.target.value, 10))}
-                className="w-full accent-secondary min-h-[36px]"
+                className="w-full accent-secondary min-h-[44px] lg:min-h-[36px]"
               />
             </label>
           </div>
@@ -541,7 +541,7 @@ export default function ImpactSimulatorPage() {
                 <span className="font-headline text-headline-md text-primary tabular-nums">
                   {result ? `${result.total_weekly_saved_kg} kg` : '—'}
                 </span>
-                <span className="font-body text-body-sm text-outline">
+                <span className="font-body text-body-sm text-on-surface-variant">
                   Commute + home + meals
                 </span>
               </div>
@@ -550,7 +550,7 @@ export default function ImpactSimulatorPage() {
                 <span className="font-headline text-headline-md text-primary tabular-nums">
                   {result ? `${result.total_monthly_saved_kg} kg` : '—'}
                 </span>
-                <span className="font-body text-body-sm text-outline">4.33 weeks/month</span>
+                <span className="font-body text-body-sm text-on-surface-variant">4.33 weeks/month</span>
               </div>
               <div className="p-lg rounded-lg bg-primary-container border border-tertiary flex flex-col gap-xs">
                 <span className="font-label text-label-md text-primary">Yearly Avoided</span>
@@ -722,7 +722,7 @@ export default function ImpactSimulatorPage() {
                   <p className="font-body text-body-sm text-on-surface-variant break-words">
                     {item.notes}
                   </p>
-                  <p className="font-label text-label-sm text-outline break-words">
+                  <p className="font-label text-label-sm text-on-surface-variant break-words">
                     Source: {item.source}
                   </p>
                 </div>
@@ -731,7 +731,7 @@ export default function ImpactSimulatorPage() {
 
             {methodology?.formulas?.length > 0 && (
               <div className="rounded-md border border-outline-variant bg-surface p-md space-y-xs">
-                <p className="font-label text-label-sm uppercase tracking-wider text-outline">
+                <p className="font-label text-label-sm uppercase tracking-wider text-on-surface-variant">
                   Calculation Formulas
                 </p>
                 <ul className="space-y-xs font-mono text-body-sm text-on-surface-variant">
@@ -752,7 +752,7 @@ export default function ImpactSimulatorPage() {
                 <History className="w-5 h-5 text-secondary shrink-0" aria-hidden="true" />
                 <h2 className="font-title text-title-lg text-primary">Historical Comparisons</h2>
               </div>
-              <span className="font-body text-body-sm text-outline">
+              <span className="font-body text-body-sm text-on-surface-variant">
                 {history.length} saved scenario(s)
               </span>
             </div>
@@ -776,7 +776,7 @@ export default function ImpactSimulatorPage() {
                         type="button"
                         onClick={() => handleDeleteHistory(entry.id)}
                         aria-label={`Delete scenario ${entry.scenario_label}`}
-                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded text-outline hover:text-critical-red shrink-0"
+                        className="min-h-[44px] min-w-[44px] lg:min-h-[36px] lg:min-w-[36px] flex items-center justify-center rounded text-on-surface-variant hover:text-critical-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary shrink-0"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

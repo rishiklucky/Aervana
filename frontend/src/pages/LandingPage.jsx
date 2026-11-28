@@ -22,6 +22,12 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:min-h-[44px] focus:inline-flex focus:items-center focus:px-lg focus:py-sm focus:rounded-md focus:bg-primary focus:text-on-primary focus:font-label focus:text-label-md focus:shadow-card focus:outline-none focus:ring-2 focus:ring-secondary"
+      >
+        Skip to main content
+      </a>
       {/* Sticky Glassmorphic Marketing Header */}
       <header className="sticky top-0 z-30 glass-chrome border-b border-outline-variant">
         <div className="max-w-[1200px] mx-auto px-lg lg:px-xl py-md flex items-center justify-between gap-md">
@@ -85,7 +91,7 @@ export default function LandingPage() {
         </div>
       </header>
 
-      <main className="flex-1 flex flex-col">
+      <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col focus:outline-none">
         {/* Hero Section */}
         <section className="py-2xl lg:py-section px-lg lg:px-xl">
           <div className="max-w-[1200px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-2xl items-center">

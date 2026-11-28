@@ -37,7 +37,7 @@ export default function ProfileSettingsPage() {
 
   // Account form state
   const [fullName, setFullName] = useState('');
-  const [accountStatus, setAccountStatus] = useState('');
+  const [accountStatus, setAccountStatus] = useState(null);
   const [accountSaving, setAccountSaving] = useState(false);
 
   // Family profile form state
@@ -55,7 +55,7 @@ export default function ProfileSettingsPage() {
   const [purifierCount, setPurifierCount] = useState(0);
   const [hasKitchenExhaust, setHasKitchenExhaust] = useState(true);
   const [sustainabilityPrefs, setSustainabilityPrefs] = useState([]);
-  const [familyStatus, setFamilyStatus] = useState('');
+  const [familyStatus, setFamilyStatus] = useState(null);
   const [familySaving, setFamilySaving] = useState(false);
 
   // Preferences form state
@@ -64,7 +64,7 @@ export default function ProfileSettingsPage() {
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [dailySummaryOptIn, setDailySummaryOptIn] = useState(false);
   const [privacyMinimalMode, setPrivacyMinimalMode] = useState(true);
-  const [prefStatus, setPrefStatus] = useState('');
+  const [prefStatus, setPrefStatus] = useState(null);
   const [prefSaving, setPrefSaving] = useState(false);
 
   useEffect(() => {
@@ -98,16 +98,19 @@ export default function ProfileSettingsPage() {
 
   const handleSaveAccount = async (e) => {
     e.preventDefault();
-    setAccountStatus('');
+    setAccountStatus(null);
     setAccountSaving(true);
     try {
       await updateAccount({
         full_name: fullName.trim() || user?.full_name,
         active_location: buildLocationObject(locationName),
       });
-      setAccountStatus('Account profile saved.');
+      setAccountStatus({ type: 'success', text: 'Account profile saved.' });
     } catch (err) {
-      setAccountStatus(err?.message || 'Unable to save account changes.');
+      setAccountStatus({
+        type: 'error',
+        text: err?.message || 'Unable to save account changes.',
+      });
     } finally {
       setAccountSaving(false);
     }
@@ -115,7 +118,7 @@ export default function ProfileSettingsPage() {
 
   const handleSaveFamily = async (e) => {
     e.preventDefault();
-    setFamilyStatus('');
+    setFamilyStatus(null);
     setFamilySaving(true);
     try {
       await saveFamilyProfile({
@@ -139,9 +142,12 @@ export default function ProfileSettingsPage() {
         sustainability_preferences: sustainabilityPrefs,
         complete_onboarding: true,
       });
-      setFamilyStatus('Family profile saved.');
+      setFamilyStatus({ type: 'success', text: 'Family profile saved.' });
     } catch (err) {
-      setFamilyStatus(err?.message || 'Unable to save family profile.');
+      setFamilyStatus({
+        type: 'error',
+        text: err?.message || 'Unable to save family profile.',
+      });
     } finally {
       setFamilySaving(false);
     }
@@ -149,7 +155,7 @@ export default function ProfileSettingsPage() {
 
   const handleSavePreferences = async (e) => {
     e.preventDefault();
-    setPrefStatus('');
+    setPrefStatus(null);
     setPrefSaving(true);
     try {
       await saveUserPreferences({
@@ -160,9 +166,12 @@ export default function ProfileSettingsPage() {
         daily_summary_opt_in: dailySummaryOptIn,
         privacy_minimal_mode: privacyMinimalMode,
       });
-      setPrefStatus('Preferences saved.');
+      setPrefStatus({ type: 'success', text: 'Preferences saved.' });
     } catch (err) {
-      setPrefStatus(err?.message || 'Unable to save preferences.');
+      setPrefStatus({
+        type: 'error',
+        text: err?.message || 'Unable to save preferences.',
+      });
     } finally {
       setPrefSaving(false);
     }
@@ -208,7 +217,15 @@ export default function ProfileSettingsPage() {
                   {accountSaving ? 'Saving...' : 'Save Account'}
                 </Button>
                 {accountStatus ? (
-                  <span className="font-body text-body-sm text-secondary">{accountStatus}</span>
+                  <span
+                    role={accountStatus.type === 'error' ? 'alert' : 'status'}
+                    aria-live="polite"
+                    className={`font-body text-body-sm ${
+                      accountStatus.type === 'error' ? 'text-critical-red' : 'text-secondary'
+                    }`}
+                  >
+                    {accountStatus.text}
+                  </span>
                 ) : null}
               </div>
             </form>
@@ -444,7 +461,15 @@ export default function ProfileSettingsPage() {
                   {familySaving ? 'Saving family profile...' : 'Save Family Profile'}
                 </Button>
                 {familyStatus ? (
-                  <span className="font-body text-body-sm text-secondary">{familyStatus}</span>
+                  <span
+                    role={familyStatus.type === 'error' ? 'alert' : 'status'}
+                    aria-live="polite"
+                    className={`font-body text-body-sm ${
+                      familyStatus.type === 'error' ? 'text-critical-red' : 'text-secondary'
+                    }`}
+                  >
+                    {familyStatus.text}
+                  </span>
                 ) : null}
               </div>
             </form>
@@ -526,7 +551,15 @@ export default function ProfileSettingsPage() {
                   {prefSaving ? 'Saving...' : 'Save Preferences'}
                 </Button>
                 {prefStatus ? (
-                  <span className="font-body text-body-sm text-secondary">{prefStatus}</span>
+                  <span
+                    role={prefStatus.type === 'error' ? 'alert' : 'status'}
+                    aria-live="polite"
+                    className={`font-body text-body-sm ${
+                      prefStatus.type === 'error' ? 'text-critical-red' : 'text-secondary'
+                    }`}
+                  >
+                    {prefStatus.text}
+                  </span>
                 ) : null}
               </div>
             </form>

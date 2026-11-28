@@ -73,7 +73,7 @@ export default function StructuredAiCard({ message, onSelectFollowUp, disabled =
               type="button"
               disabled={disabled}
               onClick={() => onSelectFollowUp?.(followUp)}
-              className="min-h-[36px] rounded-full border border-outline-variant bg-surface-container-lowest px-md py-xs font-label text-label-sm text-primary hover:border-secondary transition-colors text-left break-words disabled:opacity-60"
+              className="min-h-[44px] lg:min-h-[38px] rounded-full border border-outline-variant bg-surface-container-lowest px-md py-xs font-label text-label-sm text-primary hover:border-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary transition-colors text-left break-words disabled:opacity-60"
             >
               {followUp}
             </button>
@@ -85,7 +85,7 @@ export default function StructuredAiCard({ message, onSelectFollowUp, disabled =
         <span className="font-mono text-body-sm text-on-surface-variant break-words">
           {structured.source_attribution}
         </span>
-        <span className="font-label text-label-sm text-outline">
+        <span className="font-label text-label-sm text-on-surface-variant">
           {structured.wellness_disclaimer}
         </span>
       </footer>

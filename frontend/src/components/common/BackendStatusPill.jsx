@@ -37,7 +37,7 @@ export default function BackendStatusPill({ showAction = false }) {
         <button
           type="button"
           onClick={refreshBackendStatus}
-          className="inline-flex items-center gap-xs px-sm py-xs rounded text-label-sm font-label text-secondary hover:bg-primary-container transition-colors duration-state-change"
+          className="inline-flex items-center justify-center gap-xs min-h-[44px] min-w-[44px] lg:min-h-[36px] px-sm py-xs rounded text-label-sm font-label text-secondary hover:bg-primary-container transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
         >
           <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Retry</span>

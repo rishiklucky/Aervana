@@ -1019,4 +1019,41 @@ describe('Phase 2 & 3 Auth, Environmental Telemetry, Charts & Leaflet Map', () =
       expect(communityApi.createPersonalGoal).toHaveBeenCalled();
     });
   });
+
+  it('exposes Phase 8 accessibility landmarks, Escape closes header location dialog, and settings status announces alerts', async () => {
+    setAuthToken('valid-token');
+    authApi.fetchCurrentSession.mockResolvedValue(MOCK_BUNDLE);
+    profileApi.updateAccountProfile.mockRejectedValue(new Error('Network validation error'));
+    profileApi.savePreferences.mockResolvedValue({ ...MOCK_BUNDLE.preferences });
+
+    await renderApp('/settings');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Profile & Settings' }, { timeout: 4000 })
+    ).toBeInTheDocument();
+
+    // Skip link & main target
+    const skipLink = screen.getByRole('link', { name: /Skip to main content/i });
+    expect(skipLink).toHaveAttribute('href', '#main-content');
+    expect(screen.getByRole('main')).toHaveAttribute('id', 'main-content');
+
+    // Location picker opens dialog & closes on Escape
+    const locBtn = screen.getByRole('button', { name: /Change monitoring location/i });
+    fireEvent.click(locBtn);
+    expect(screen.getByRole('dialog', { name: 'Change monitoring location' })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('dialog', { name: 'Change monitoring location' })
+      ).not.toBeInTheDocument();
+    });
+
+    // Settings failure announces role="alert" with error styling; success announces role="status"
+    fireEvent.click(screen.getByRole('button', { name: 'Save Account' }));
+    const alertBanner = await screen.findByRole('alert');
+    expect(alertBanner).toHaveTextContent('Network validation error');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Preferences' }));
+    const statusBanner = await screen.findByRole('status');
+    expect(statusBanner).toHaveTextContent('Preferences saved.');
+  });
 });

@@ -40,7 +40,7 @@ export default function TrendChartPanel({ trend24h = [], trend7d = [] }) {
             aria-label="Select trend metric"
             value={metric}
             onChange={(e) => setMetric(e.target.value)}
-            className="min-h-[38px] px-sm py-xs rounded bg-surface border border-outline-variant font-label text-label-sm text-on-surface"
+            className="min-h-[44px] lg:min-h-[38px] px-sm py-xs rounded bg-surface border border-outline-variant font-label text-label-sm text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
           >
             <option value="pm25">PM2.5</option>
             <option value="pm10">PM10</option>
@@ -52,9 +52,10 @@ export default function TrendChartPanel({ trend24h = [], trend7d = [] }) {
               <button
                 key={option}
                 type="button"
+                aria-pressed={range === option}
                 onClick={() => setRange(option)}
                 className={[
-                  'min-h-[36px] px-md py-xs rounded font-label text-label-sm transition-colors duration-state-change',
+                  'min-h-[44px] min-w-[44px] lg:min-h-[38px] px-md py-xs rounded font-label text-label-sm transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary',
                   range === option
                     ? 'bg-surface-container-lowest text-primary shadow-subtle'
                     : 'text-on-surface-variant hover:text-on-surface',

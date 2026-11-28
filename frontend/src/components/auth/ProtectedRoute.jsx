@@ -8,7 +8,11 @@ export function ProtectedRoute() {
   if (isAuthLoading) {
     return (
       <div className="min-h-screen bg-surface flex items-center justify-center p-lg">
-        <div className="px-lg py-md rounded-lg bg-surface-container-lowest border border-outline-variant shadow-subtle font-label text-label-md text-on-surface-variant">
+        <div
+          role="status"
+          aria-live="polite"
+          className="px-lg py-md rounded-lg bg-surface-container-lowest border border-outline-variant shadow-subtle font-label text-label-md text-on-surface-variant"
+        >
           Verifying your Aervana session...
         </div>
       </div>
@@ -28,7 +32,11 @@ export function GuestOnlyRoute() {
   if (isAuthLoading) {
     return (
       <div className="min-h-screen bg-surface flex items-center justify-center p-lg">
-        <div className="px-lg py-md rounded-lg bg-surface-container-lowest border border-outline-variant shadow-subtle font-label text-label-md text-on-surface-variant">
+        <div
+          role="status"
+          aria-live="polite"
+          className="px-lg py-md rounded-lg bg-surface-container-lowest border border-outline-variant shadow-subtle font-label text-label-md text-on-surface-variant"
+        >
           Loading Aervana...
         </div>
       </div>

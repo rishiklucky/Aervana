@@ -293,7 +293,7 @@ export default function CommunityPage() {
 
         <div className="w-full h-60 min-w-0">
           {loading && !overview ? (
-            <div className="h-full flex items-center justify-center font-body text-body-sm text-outline">
+            <div className="h-full flex items-center justify-center font-body text-body-sm text-on-surface-variant">
               Loading progress chart...
             </div>
           ) : (
@@ -333,7 +333,7 @@ export default function CommunityPage() {
           <h2 className="font-headline text-headline-sm text-primary">
             Community Sustainability Challenges
           </h2>
-          <span className="font-body text-body-sm text-outline">
+          <span className="font-body text-body-sm text-on-surface-variant">
             Real database participant counts · Join and log progress daily
           </span>
         </div>
@@ -501,7 +501,7 @@ export default function CommunityPage() {
                         aria-label={`Delete goal ${g.title}`}
                         disabled={busyId === `goal_del_${g.id}`}
                         onClick={() => handleDeleteGoal(g.id)}
-                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded text-outline hover:text-critical-red"
+                        className="min-h-[44px] min-w-[44px] lg:min-h-[36px] lg:min-w-[36px] flex items-center justify-center rounded text-on-surface-variant hover:text-critical-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -541,7 +541,7 @@ export default function CommunityPage() {
                     {badge.unlocked ? (
                       <Trophy className="w-4 h-4 text-secondary shrink-0" aria-hidden="true" />
                     ) : (
-                      <Lock className="w-4 h-4 text-outline shrink-0" aria-hidden="true" />
+                      <Lock className="w-4 h-4 text-on-surface-variant shrink-0" aria-hidden="true" />
                     )}
                     {badge.title}
                   </span>
@@ -552,7 +552,7 @@ export default function CommunityPage() {
                 <p className="font-body text-body-sm text-on-surface-variant break-words">
                   {badge.description}
                 </p>
-                <p className="font-label text-label-sm text-outline">{badge.criteria}</p>
+                <p className="font-label text-label-sm text-on-surface-variant">{badge.criteria}</p>
               </div>
             ))}
           </div>
@@ -610,7 +610,7 @@ export default function CommunityPage() {
                 >
                   <div className="min-w-0">
                     <p className="font-title text-title-md text-primary break-words">{item.title}</p>
-                    <p className="font-body text-body-sm text-outline">{item.date}</p>
+                    <p className="font-body text-body-sm text-on-surface-variant">{item.date}</p>
                   </div>
                   <span className="inline-flex items-center gap-xs font-mono text-body-sm text-secondary font-semibold shrink-0">
                     <Leaf className="w-3.5 h-3.5" aria-hidden="true" />
@@ -650,7 +650,7 @@ export default function CommunityPage() {
                   <p className="font-body text-body-sm text-on-surface-variant truncate">
                     {entry.location_name}
                   </p>
-                  <p className="font-body text-body-sm text-outline">
+                  <p className="font-body text-body-sm text-on-surface-variant">
                     {entry.aqi_value != null ? `AQI ${entry.aqi_value} · ${entry.aqi_category}` : entry.aqi_category}
                   </p>
                 </div>
@@ -659,7 +659,7 @@ export default function CommunityPage() {
           )}
 
           {overview?.honesty_note && (
-            <p className="pt-sm border-t border-outline-variant font-body text-body-sm text-outline flex items-start gap-xs">
+            <p className="pt-sm border-t border-outline-variant font-body text-body-sm text-on-surface-variant flex items-start gap-xs">
               <CheckCircle2 className="w-4 h-4 text-secondary shrink-0 mt-0.5" aria-hidden="true" />
               <span>{overview.honesty_note}</span>
             </p>

@@ -102,12 +102,18 @@ export default function OnboardingPage() {
 
   return (
     <div className="min-h-screen bg-surface text-on-surface flex flex-col justify-between p-lg lg:p-xl">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:min-h-[44px] focus:inline-flex focus:items-center focus:px-lg focus:py-sm focus:rounded-md focus:bg-primary focus:text-on-primary focus:font-label focus:text-label-md focus:shadow-card focus:outline-none focus:ring-2 focus:ring-secondary"
+      >
+        Skip to main content
+      </a>
       <header className="max-w-[840px] w-full mx-auto flex items-center justify-between gap-md">
         <BrandLogo to="/" />
         <StatusBadge tone="good" label={`Step ${step} of 4`} showIcon={false} />
       </header>
 
-      <main className="max-w-[720px] w-full mx-auto my-xl">
+      <main id="main-content" tabIndex={-1} className="max-w-[720px] w-full mx-auto my-xl focus:outline-none">
         <Card variant="elevated" padding="p-lg sm:p-xl lg:p-2xl" className="flex flex-col gap-xl">
           <div className="flex flex-col gap-sm">
             <div className="w-full h-2 rounded-full bg-surface-container-low overflow-hidden">
@@ -155,7 +161,7 @@ export default function OnboardingPage() {
                     type="button"
                     onClick={() => setLocationName(preset.name)}
                     className={[
-                      'min-h-[38px] px-md py-xs rounded-full border font-label text-label-sm transition-colors duration-state-change',
+                      'min-h-[44px] lg:min-h-[38px] px-md py-xs rounded-full border font-label text-label-sm transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary',
                       locationName === preset.name
                         ? 'bg-primary text-on-primary border-primary'
                         : 'bg-surface border-outline-variant hover:border-secondary text-on-surface',

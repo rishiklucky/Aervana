@@ -5,7 +5,7 @@ export default function BrandLogo({ to = '/', showTagline = false, size = 'md' }
   return (
     <Link
       to={to}
-      className="inline-flex items-center gap-sm rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary shrink-0"
+      className="inline-flex min-h-[44px] py-1 items-center gap-sm rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary shrink-0"
     >
       <img
         src="/assets/aervana-logo.svg"

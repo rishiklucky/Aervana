@@ -13,7 +13,7 @@ export default function MobileBottomNav() {
           to={to}
           className={({ isActive }) =>
             [
-              'min-h-[44px] flex flex-col items-center justify-center gap-xs rounded-md px-xs transition-colors duration-state-change',
+              'min-h-[44px] flex flex-col items-center justify-center gap-xs rounded-md px-xs transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary',
               isActive ? 'text-primary font-semibold' : 'text-on-surface-variant',
             ].join(' ')
           }

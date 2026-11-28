@@ -1,5 +1,5 @@
 import { Bell, ChevronDown, MapPin, Menu, RefreshCw, Search } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { searchLocations } from '../../api/environmentApi';
 import { useAuth } from '../../context/AuthContext';
@@ -17,6 +17,19 @@ export default function TopHeader({ title, onOpenDrawer }) {
   const [geoLoading, setGeoLoading] = useState(false);
   const [geoError, setGeoError] = useState('');
   const [savingLocation, setSavingLocation] = useState(false);
+  const locTriggerRef = useRef(null);
+
+  useEffect(() => {
+    if (!pickerOpen) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setPickerOpen(false);
+        locTriggerRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [pickerOpen]);
 
   const activeLocationName = user?.active_location?.name || 'South Delhi · Hauz Khas';
   const filteredPresets = LOCATION_PRESETS.filter((loc) =>
@@ -82,10 +95,12 @@ export default function TopHeader({ title, onOpenDrawer }) {
               {title}
             </h1>
             <button
+              ref={locTriggerRef}
               type="button"
               onClick={() => setPickerOpen((prev) => !prev)}
               aria-expanded={pickerOpen}
-              className="inline-flex items-center gap-xs px-md py-xs rounded-full bg-surface border border-outline-variant text-on-surface hover:border-secondary transition-colors duration-state-change self-start sm:self-auto max-w-full"
+              aria-label={`Change monitoring location (${activeLocationName})`}
+              className="inline-flex items-center gap-xs min-h-[44px] px-md py-xs rounded-full bg-surface border border-outline-variant text-on-surface hover:border-secondary transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary self-start sm:self-auto max-w-full"
             >
               <MapPin className="w-3.5 h-3.5 text-secondary shrink-0" aria-hidden="true" />
               <span className="font-label text-label-md truncate">{activeLocationName}</span>
@@ -94,7 +109,7 @@ export default function TopHeader({ title, onOpenDrawer }) {
           </div>
         </div>
 
-        <div className="flex items-center gap-sm shrink-0">
+        <div className="flex items-center gap-xs sm:gap-sm shrink-0">
           <div className="hidden xl:flex">
             <BackendStatusPill />
           </div>
@@ -106,22 +121,22 @@ export default function TopHeader({ title, onOpenDrawer }) {
             onClick={refreshEnvironment}
             disabled={envLoading}
             aria-label="Refresh environmental telemetry"
-            className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface border border-outline-variant text-on-surface hover:bg-primary-container transition-colors duration-state-change disabled:opacity-50"
+            className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-surface border border-outline-variant text-on-surface hover:bg-primary-container transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary disabled:opacity-50"
           >
             <RefreshCw className={`w-4 h-4 ${envLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
           </button>
           <Link
             to="/settings"
             aria-label="Notifications and alerts"
-            className="relative inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface border border-outline-variant text-on-surface hover:bg-primary-container transition-colors duration-state-change"
+            className="relative inline-flex items-center justify-center w-11 h-11 rounded-full bg-surface border border-outline-variant text-on-surface hover:bg-primary-container transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
           >
             <Bell className="w-4 h-4" aria-hidden="true" />
-            <span className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-warning-orange" />
+            <span aria-hidden="true" className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-warning-orange" />
           </Link>
           <Link
             to="/settings"
             aria-label="Profile and settings"
-            className="w-10 h-10 rounded-full bg-primary text-on-primary font-headline text-title-md inline-flex items-center justify-center border border-outline-variant shrink-0"
+            className="w-11 h-11 rounded-full bg-primary text-on-primary font-headline text-title-md inline-flex items-center justify-center border border-outline-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary shrink-0"
           >
             {(user?.full_name || 'A').charAt(0).toUpperCase()}
           </Link>
@@ -129,7 +144,11 @@ export default function TopHeader({ title, onOpenDrawer }) {
       </div>
 
       {pickerOpen ? (
-        <div className="border-t border-outline-variant bg-surface-container-lowest px-lg lg:px-xl py-md">
+        <div
+          role="dialog"
+          aria-label="Change monitoring location"
+          className="border-t border-outline-variant bg-surface-container-lowest px-lg lg:px-xl py-md"
+        >
           <div className="max-w-2xl flex flex-col gap-sm">
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-sm">
               <div className="relative flex-1 flex items-center">
@@ -175,7 +194,7 @@ export default function TopHeader({ title, onOpenDrawer }) {
                       type="button"
                       disabled={savingLocation}
                       onClick={() => handleSelectLocation(item)}
-                      className="min-h-[38px] px-md py-xs rounded-full border border-outline-variant bg-surface hover:border-secondary font-label text-label-sm text-on-surface"
+                      className="min-h-[44px] lg:min-h-[38px] px-md py-xs rounded-full border border-outline-variant bg-surface hover:border-secondary font-label text-label-sm text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
                     >
                       {item.name}, {item.country}
                     </button>
@@ -196,7 +215,7 @@ export default function TopHeader({ title, onOpenDrawer }) {
                     disabled={savingLocation}
                     onClick={() => handleSelectLocation(loc)}
                     className={[
-                      'min-h-[36px] px-md py-xs rounded-full border font-label text-label-sm transition-colors duration-state-change',
+                      'min-h-[44px] lg:min-h-[36px] px-md py-xs rounded-full border font-label text-label-sm transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary',
                       loc.name === activeLocationName
                         ? 'bg-primary text-on-primary border-primary'
                         : 'bg-surface border-outline-variant text-on-surface hover:border-secondary',

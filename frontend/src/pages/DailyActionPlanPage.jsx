@@ -291,7 +291,7 @@ export default function DailyActionPlanPage() {
                 style={{ width: `${completion.completion_rate_pct}%` }}
               />
             </div>
-            <p className="font-body text-body-sm text-outline">
+            <p className="font-body text-body-sm text-on-surface-variant">
               {completion.pending} remaining · {completion.skipped} skipped
             </p>
           </div>
@@ -302,7 +302,7 @@ export default function DailyActionPlanPage() {
       <Card className="space-y-md">
         <div className="flex flex-col gap-md lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-xs">
-            <p className="font-label text-label-sm uppercase tracking-wider text-outline">
+            <p className="font-label text-label-sm uppercase tracking-wider text-on-surface-variant">
               Daily Timeline
             </p>
             <div className="flex flex-wrap gap-xs">
@@ -312,8 +312,9 @@ export default function DailyActionPlanPage() {
                   <button
                     key={tab.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setTimeFilter(tab.id)}
-                    className={`inline-flex items-center gap-xs rounded-full px-md py-xs font-label text-label-lg transition-colors ${
+                    className={`inline-flex min-h-[44px] lg:min-h-[38px] items-center gap-xs rounded-full px-md py-xs font-label text-label-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary ${
                       active
                         ? 'bg-primary text-on-primary'
                         : 'bg-surface border border-outline-variant text-on-surface-variant hover:border-secondary'
@@ -328,7 +329,7 @@ export default function DailyActionPlanPage() {
           </div>
 
           <div className="space-y-xs">
-            <p className="font-label text-label-sm uppercase tracking-wider text-outline">
+            <p className="font-label text-label-sm uppercase tracking-wider text-on-surface-variant">
               Activity Focus
             </p>
             <div className="flex flex-wrap gap-xs">
@@ -338,8 +339,9 @@ export default function DailyActionPlanPage() {
                   <button
                     key={id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setGroupFilter(id)}
-                    className={`inline-flex items-center gap-xs rounded-full px-md py-xs font-label text-label-lg transition-colors ${
+                    className={`inline-flex min-h-[44px] lg:min-h-[38px] items-center gap-xs rounded-full px-md py-xs font-label text-label-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary ${
                       active
                         ? 'bg-secondary text-on-secondary'
                         : 'bg-surface border border-outline-variant text-on-surface-variant hover:border-secondary'
@@ -432,7 +434,7 @@ export default function DailyActionPlanPage() {
                 <p className="font-body text-body-sm text-on-surface-variant truncate">
                   {entry.location_name}
                 </p>
-                <p className="font-body text-body-sm text-outline">
+                <p className="font-body text-body-sm text-on-surface-variant">
                   {entry.aqi_value != null
                     ? `AQI ${entry.aqi_value} · ${entry.aqi_category}`
                     : entry.aqi_category}{' '}

@@ -61,12 +61,18 @@ export default function RegisterPage() {
 
   return (
     <div className="min-h-screen bg-surface text-on-surface flex flex-col justify-between p-lg lg:p-xl">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:min-h-[44px] focus:inline-flex focus:items-center focus:px-lg focus:py-sm focus:rounded-md focus:bg-primary focus:text-on-primary focus:font-label focus:text-label-md focus:shadow-card focus:outline-none focus:ring-2 focus:ring-secondary"
+      >
+        Skip to main content
+      </a>
       <header className="max-w-[1120px] w-full mx-auto flex items-center justify-between gap-md">
         <BrandLogo to="/" />
         <BackendStatusPill />
       </header>
 
-      <main className="max-w-md w-full mx-auto my-xl">
+      <main id="main-content" tabIndex={-1} className="max-w-md w-full mx-auto my-xl focus:outline-none">
         <Card variant="elevated" padding="p-xl lg:p-2xl" className="flex flex-col gap-lg">
           <div className="flex flex-col gap-xs">
             <span className="font-label text-label-md text-secondary">Create Household Account</span>
@@ -116,6 +122,7 @@ export default function RegisterPage() {
                 label="Password"
                 type={showPassword ? 'text' : 'password'}
                 icon={Lock}
+                hasRightAction
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="At least 8 chars, letter + number"
@@ -125,7 +132,7 @@ export default function RegisterPage() {
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-2 bottom-0.5 w-10 h-10 inline-flex items-center justify-center rounded text-on-surface-variant hover:text-primary"
+                className="absolute right-1 bottom-0.5 w-11 h-11 inline-flex items-center justify-center rounded text-on-surface-variant hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -151,9 +158,12 @@ export default function RegisterPage() {
             Privacy first: Aervana collects only essential household and location preferences—no medical IDs or street addresses.
           </p>
 
-          <div className="pt-md border-t border-outline-variant flex items-center justify-center gap-md font-label text-label-md">
+          <div className="pt-md border-t border-outline-variant flex items-center justify-center gap-xs font-label text-label-md flex-wrap">
             <span className="text-on-surface-variant">Already registered?</span>
-            <Link to="/login" className="text-secondary hover:text-primary">
+            <Link
+              to="/login"
+              className="inline-flex items-center min-h-[44px] lg:min-h-[36px] px-xs rounded text-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
+            >
               Sign In
             </Link>
           </div>

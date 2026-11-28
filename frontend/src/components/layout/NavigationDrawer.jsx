@@ -47,7 +47,7 @@ export default function NavigationDrawer({ open, onClose }) {
               type="button"
               onClick={onClose}
               aria-label="Close navigation menu"
-              className="w-11 h-11 rounded-md inline-flex items-center justify-center text-on-surface-variant hover:bg-surface-container-low"
+              className="w-11 h-11 rounded-md inline-flex items-center justify-center text-on-surface-variant hover:bg-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
             >
               <X className="w-5 h-5" aria-hidden="true" />
             </button>
