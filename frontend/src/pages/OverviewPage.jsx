@@ -1,9 +1,11 @@
 import {
   Activity,
+  AlertTriangle,
   ArrowRight,
   Compass,
   Droplets,
   ListChecks,
+  RefreshCw,
   Sparkles,
   Thermometer,
   Wind,
@@ -20,21 +22,17 @@ import {
 import Button from '../components/common/Button';
 import Card from '../components/common/Card';
 import MetricCard from '../components/common/MetricCard';
-import PlaceholderNotice from '../components/common/PlaceholderNotice';
 import StatusBadge from '../components/common/StatusBadge';
 import AppShell from '../components/layout/AppShell';
 import { useAuth } from '../context/AuthContext';
+import { useEnvironment } from '../context/EnvironmentContext';
+import {
+  SEVERITY_HEX,
+  formatFreshness,
+  formatLocalTime,
+  formatTemperature,
+} from '../utils/environmentFormatters';
 import { AGE_GROUP_OPTIONS, formatOptionLabel } from '../utils/profileOptions';
-
-const WEEKLY_SAMPLE = [
-  { day: 'Mon', aqi: 96, color: '#E9AA4A' },
-  { day: 'Tue', aqi: 108, color: '#E57B43' },
-  { day: 'Wed', aqi: 134, color: '#E57B43' },
-  { day: 'Thu', aqi: 68, color: '#1E6F56' },
-  { day: 'Fri', aqi: 92, color: '#E9AA4A' },
-  { day: 'Sat', aqi: 141, color: '#E57B43' },
-  { day: 'Sun', aqi: 128, color: '#E57B43' },
-];
 
 const INITIAL_PREVIEW_TASKS = [
   {
@@ -52,7 +50,7 @@ const INITIAL_PREVIEW_TASKS = [
     title: 'Cross-ventilate living room (20 min)',
     priority: 'Recommended',
     tone: 'moderate',
-    desc: 'Forecast wind dispersion improves between 2:00 PM and 4:00 PM.',
+    desc: 'Forecast wind dispersion improves during afternoon mixing hours.',
     done: false,
   },
   {
@@ -75,15 +73,32 @@ const INITIAL_PREVIEW_TASKS = [
   },
 ];
 
+function getAqiColor(aqiVal) {
+  if (aqiVal === null || aqiVal === undefined) return SEVERITY_HEX.info;
+  if (aqiVal <= 50) return SEVERITY_HEX.good;
+  if (aqiVal <= 100) return SEVERITY_HEX.moderate;
+  if (aqiVal <= 150) return SEVERITY_HEX.sensitive;
+  return SEVERITY_HEX.unhealthy;
+}
+
 export default function OverviewPage() {
   const { user, familyProfile, preferences } = useAuth();
+  const { snapshot, loading, error, refreshEnvironment } = useEnvironment();
   const [tasks, setTasks] = useState(INITIAL_PREVIEW_TASKS);
 
   const displayName = user?.full_name?.split(' ')[0] || 'Friend';
   const activeLocationName = user?.active_location?.name || 'South Delhi · Hauz Khas';
-  const isFahrenheit = preferences?.temperature_unit === 'fahrenheit';
-  const tempDisplay = isFahrenheit ? '57.6' : '14.2';
-  const tempUnit = isFahrenheit ? '°F' : '°C';
+  const tempUnitPref = preferences?.temperature_unit || 'celsius';
+
+  const pm25Card = snapshot?.pollutants?.find((p) => p.parameter === 'pm25');
+  const tempFormatted = formatTemperature(snapshot?.weather?.temperature_c, tempUnitPref);
+
+  const weeklyTrendData = (snapshot?.trend_7d || []).map((pt) => ({
+    day: pt.label,
+    aqi: pt.calculated_aqi ?? 0,
+    color: getAqiColor(pt.calculated_aqi),
+  }));
+
   const activeGroups = familyProfile?.age_groups?.length
     ? familyProfile.age_groups
     : ['children', 'older_adults'];
@@ -95,11 +110,27 @@ export default function OverviewPage() {
 
   return (
     <AppShell title={`Good morning, ${displayName}!`}>
-      <PlaceholderNotice
-        phaseLabel="Phase 2 Auth Active"
-        title="Personalized Household Workspace"
-        description="Your account, location, family profile, and preferences are now persisted in MongoDB. Live OpenAQ v3 & Open-Meteo environmental telemetry connects in Phase 3."
-      />
+      {error ? (
+        <Card
+          variant="ivory"
+          role="alert"
+          className="border-warning-orange/50 flex flex-col sm:flex-row sm:items-center justify-between gap-md"
+        >
+          <div className="flex items-start gap-sm">
+            <AlertTriangle className="w-5 h-5 text-warning-orange shrink-0 mt-0.5" />
+            <div className="flex flex-col">
+              <span className="font-title text-title-md text-on-surface">
+                Environmental feed unavailable
+              </span>
+              <span className="font-body text-body-sm text-on-surface-variant">{error}</span>
+            </div>
+          </div>
+          <Button variant="secondary" size="sm" onClick={refreshEnvironment}>
+            <RefreshCw className="w-4 h-4" aria-hidden="true" />
+            <span>Retry</span>
+          </Button>
+        </Card>
+      ) : null}
 
       {/* Hero Environmental Card */}
       <Card
@@ -109,27 +140,44 @@ export default function OverviewPage() {
       >
         <div className="xl:col-span-7 flex flex-col gap-md min-w-0">
           <div className="flex flex-wrap items-center gap-sm">
-            <StatusBadge tone="sensitive" label="Unhealthy for Sensitive Groups" />
+            <StatusBadge
+              tone={snapshot?.aqi?.severity || 'info'}
+              label={loading && !snapshot ? 'Loading Telemetry...' : snapshot?.aqi?.category || 'Unavailable'}
+            />
             <span className="font-body text-body-sm text-on-surface-variant">
-              Sample environmental data · Station: {activeLocationName}
+              {snapshot
+                ? `${snapshot.stations?.length ? `Nearest station: ${snapshot.stations[0].name}` : `Zone: ${activeLocationName}`} · ${
+                    snapshot.diagnostics.is_stale ? 'Stale cached snapshot' : 'Live telemetry'
+                  }`
+                : `Zone: ${activeLocationName}`}
             </span>
           </div>
 
           <div className="flex items-baseline gap-lg flex-wrap">
             <span className="font-display text-display-lg-mobile lg:text-display-lg text-on-surface tabular-nums">
-              138
+              {snapshot?.aqi?.value ?? '—'}
             </span>
             <div className="flex flex-col min-w-0">
               <span className="font-title text-title-lg text-on-surface">US EPA AQI</span>
               <span className="font-body text-body-sm text-on-surface-variant">
-                Dominant pollutant: PM2.5 (50.4 µg/m³)
+                {pm25Card?.is_available
+                  ? `PM2.5 concentration: ${pm25Card.value} ${pm25Card.unit} (${formatFreshness(
+                      pm25Card.freshness_minutes,
+                      pm25Card.is_stale
+                    )})`
+                  : 'PM2.5 concentration unavailable'}
               </span>
             </div>
           </div>
 
           <p className="font-body text-body-md text-on-surface-variant max-w-prose">
-            Morning winter inversion is trapping fine particulates near ground level. Tailored for your{' '}
-            {familyProfile?.family_size || 1}-member household ({familyProfile?.indoor_air_purifier?.available ? 'HEPA purifier ready' : 'natural ventilation focus'}).
+            {snapshot?.aqi?.guidance ||
+              'Fetching live neighborhood air quality and weather dispersion context.'}{' '}
+            Tailored for your {familyProfile?.family_size || 1}-member household (
+            {familyProfile?.indoor_air_purifier?.available
+              ? 'HEPA purifier ready'
+              : 'natural ventilation focus'}
+            ).
           </p>
         </div>
 
@@ -137,7 +185,7 @@ export default function OverviewPage() {
           <div className="flex items-center justify-between gap-sm">
             <span className="font-title text-title-md text-on-surface">Quick Actions</span>
             <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
-              06:05 AM
+              {snapshot ? formatLocalTime(snapshot.diagnostics.fetched_at) : 'Syncing...'}
             </span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-sm">
@@ -147,7 +195,7 @@ export default function OverviewPage() {
             </Button>
             <Button to="/air-quality" variant="secondary" size="md" className="justify-start">
               <Wind className="w-4 h-4 text-secondary shrink-0" aria-hidden="true" />
-              <span>Air Quality</span>
+              <span>Air Quality &amp; Map</span>
             </Button>
             <Button to="/my-plan" variant="secondary" size="md" className="justify-start">
               <ListChecks className="w-4 h-4 text-secondary shrink-0" aria-hidden="true" />
@@ -165,31 +213,35 @@ export default function OverviewPage() {
       <section aria-label="Environmental KPIs" className="grid grid-cols-2 lg:grid-cols-4 gap-md lg:gap-lg">
         <MetricCard
           label="Air Quality (PM2.5)"
-          value="50.4"
-          unit="µg/m³"
+          value={pm25Card?.is_available ? pm25Card.value : '—'}
+          unit={pm25Card?.unit || 'µg/m³'}
           icon={Activity}
           iconTone="text-warning-orange"
+          footnote={pm25Card?.source_type === 'station_measured' ? 'OpenAQ measured' : 'Open-Meteo CAMS'}
         />
         <MetricCard
           label="Temperature"
-          value={tempDisplay}
-          unit={tempUnit}
+          value={tempFormatted.value}
+          unit={tempFormatted.unit}
           icon={Thermometer}
           iconTone="text-information-blue"
+          footnote={snapshot?.weather?.weather_label || 'Weather sync'}
         />
         <MetricCard
           label="Humidity"
-          value="68"
+          value={snapshot?.weather?.humidity_pct ?? '—'}
           unit="%"
           icon={Droplets}
           iconTone="text-information-blue"
+          footnote="Relative humidity"
         />
         <MetricCard
           label="Wind Speed"
-          value="6.5"
-          unit="km/h NW"
+          value={snapshot?.weather?.wind_speed_kmh ?? '—'}
+          unit={`km/h ${snapshot?.weather?.wind_compass || ''}`}
           icon={Wind}
           iconTone="text-secondary"
+          footnote={`Precip: ${snapshot?.weather?.precipitation_mm ?? '—'} mm`}
         />
       </section>
 
@@ -203,7 +255,7 @@ export default function OverviewPage() {
                 Today&apos;s Personalized Action Plan
               </h2>
               <p className="font-body text-body-sm text-on-surface-variant">
-                {completedCount} of {tasks.length} sample actions completed
+                {completedCount} of {tasks.length} Phase 4 decision-engine preview actions completed
               </p>
             </div>
             <Button to="/my-plan" variant="ghost" size="sm">
@@ -244,10 +296,12 @@ export default function OverviewPage() {
           <Card variant="tinted" className="flex flex-col gap-sm">
             <div className="flex items-center gap-sm text-primary">
               <Sparkles className="w-4 h-4 text-secondary shrink-0" aria-hidden="true" />
-              <span className="font-title text-title-md">AI Environmental Insight</span>
+              <span className="font-title text-title-md">Environmental Context Summary</span>
             </div>
             <p className="font-body text-body-md text-on-surface">
-              “Outdoor pollution is elevated this morning in {activeLocationName}. Consider moving strenuous outdoor activities to 3:00 PM when wind dispersion improves.”
+              {snapshot
+                ? `Current US EPA AQI in ${activeLocationName} is ${snapshot.aqi.value ?? 'unavailable'} (${snapshot.aqi.category}), with ${snapshot.weather.wind_speed_kmh ?? '—'} km/h ${snapshot.weather.wind_compass} winds.`
+                : 'Loading live environmental summary...'}
             </p>
           </Card>
 
@@ -269,10 +323,16 @@ export default function OverviewPage() {
                       {formatOptionLabel(AGE_GROUP_OPTIONS, groupKey)}
                     </span>
                     <span className="font-body text-body-sm text-on-surface-variant">
-                      Prefer cleaner afternoon outdoor windows (2:00–4:00 PM)
+                      {snapshot?.aqi?.tier >= 2
+                        ? 'Limit prolonged outdoor exposure until dispersion improves'
+                        : 'Normal outdoor routines suitable today'}
                     </span>
                   </div>
-                  <StatusBadge tone="sensitive" label="Active Group" showIcon={false} />
+                  <StatusBadge
+                    tone={snapshot?.aqi?.severity || 'info'}
+                    label="Active Group"
+                    showIcon={false}
+                  />
                 </div>
               ))}
             </div>
@@ -280,51 +340,65 @@ export default function OverviewPage() {
 
           <Card className="flex flex-col gap-md">
             <div className="flex items-center justify-between gap-sm flex-wrap">
-              <h2 className="font-title text-title-lg text-on-surface">Weekly Overview &amp; Impact</h2>
+              <h2 className="font-title text-title-lg text-on-surface">7-Day Regional AQI Trend</h2>
               <span className="font-label text-label-sm text-on-surface-variant">
-                Sample 7-day trend
+                Open-Meteo CAMS
               </span>
             </div>
 
-            <div className="h-32 w-full min-w-0">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={WEEKLY_SAMPLE} margin={{ top: 6, right: 4, left: 4, bottom: 0 }}>
-                  <XAxis
-                    dataKey="day"
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fill: '#47524E', fontSize: 12 }}
-                  />
-                  <Tooltip
-                    formatter={(val) => [`${val} AQI (Sample)`, 'AQI']}
-                    contentStyle={{
-                      backgroundColor: '#FFFFFF',
-                      borderColor: '#E6EAE6',
-                      borderRadius: '10px',
-                      fontSize: '12px',
-                    }}
-                  />
-                  <Bar dataKey="aqi" radius={[6, 6, 0, 0]}>
-                    {WEEKLY_SAMPLE.map((entry) => (
-                      <Cell key={entry.day} fill={entry.color} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            {weeklyTrendData.length > 0 ? (
+              <div className="h-32 w-full min-w-0">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={weeklyTrendData} margin={{ top: 6, right: 4, left: 4, bottom: 0 }}>
+                    <XAxis
+                      dataKey="day"
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fill: '#47524E', fontSize: 12 }}
+                    />
+                    <Tooltip
+                      formatter={(val) => [`${val} AQI`, 'Daily Avg AQI']}
+                      contentStyle={{
+                        backgroundColor: '#FFFFFF',
+                        borderColor: '#E6EAE6',
+                        borderRadius: '10px',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <Bar dataKey="aqi" radius={[6, 6, 0, 0]}>
+                      {weeklyTrendData.map((entry) => (
+                        <Cell key={entry.day} fill={entry.color} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <div className="h-32 rounded-lg bg-surface border border-outline-variant flex items-center justify-center p-md">
+                <span className="font-body text-body-sm text-on-surface-variant">
+                  Trend bars appear once regional telemetry loads.
+                </span>
+              </div>
+            )}
 
             <div className="grid grid-cols-3 gap-sm pt-md border-t border-outline-variant">
               <div className="flex flex-col min-w-0">
-                <span className="font-headline text-title-md text-primary tabular-nums">14</span>
-                <span className="font-body text-body-sm text-on-surface-variant">Actions done</span>
+                <span className="font-headline text-title-md text-primary tabular-nums">
+                  {snapshot?.stations?.length ?? 0}
+                </span>
+                <span className="font-body text-body-sm text-on-surface-variant">Stations nearby</span>
               </div>
               <div className="flex flex-col min-w-0">
-                <span className="font-headline text-title-md text-secondary tabular-nums">8.4 kg</span>
-                <span className="font-body text-body-sm text-on-surface-variant">Est. CO₂ avoided</span>
+                <span className="font-headline text-title-md text-secondary tabular-nums">
+                  {snapshot?.pollutants?.filter((p) => p.is_available).length ?? 0}/6
+                </span>
+                <span className="font-body text-body-sm text-on-surface-variant">Live pollutants</span>
               </div>
               <div className="flex flex-col min-w-0">
-                <span className="font-headline text-title-md text-on-surface tabular-nums">80%</span>
-                <span className="font-body text-body-sm text-on-surface-variant">Weekly goal</span>
+                <span className="font-headline text-title-md text-on-surface tabular-nums">
+                  {snapshot?.diagnostics?.cache_hit ? 'Cached' : 'Live'}
+                </span>
+                <span className="font-body text-body-sm text-on-surface-variant">Feed state</span>
               </div>
             </div>
           </Card>

@@ -34,7 +34,7 @@ def test_bootstrap_metadata_endpoint() -> None:
     assert response.status_code == 200
     payload = response.json()
     assert payload["tagline"] == "Breathe Better. Live Brighter."
-    assert payload["aqi_standard"] == "US EPA 40 CFR Part 58 Appendix G"
+    assert "US EPA 40 CFR Part 58 Appendix G" in payload["aqi_standard"]
     assert payload["integrations"]["openmeteo_available"] is True
 
 

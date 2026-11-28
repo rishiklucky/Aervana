@@ -144,10 +144,10 @@ export default function Sidebar() {
 
         <div className="bg-surface border border-outline-variant rounded-md p-md flex flex-col gap-xs">
           <span className="font-label text-label-sm text-on-surface">
-            Sample environmental data
+            Environmental Standards
           </span>
           <span className="font-body text-body-sm text-on-surface-variant">
-            Account &amp; family context persisted. Live air telemetry connects in Phase 3.
+            Live OpenAQ v3 &amp; Open-Meteo telemetry evaluated with US EPA AQI breakpoints.
           </span>
         </div>
       </aside>

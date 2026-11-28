@@ -34,9 +34,20 @@ class Settings(BaseSettings):
 
     openaq_api_key: str = ""
     openaq_base_url: str = "https://api.openaq.org/v3"
-    openmeteo_air_quality_url: str = "https://api.open-meteo.com/v1/air-quality"
+    openmeteo_air_quality_url: str = "https://air-quality-api.open-meteo.com/v1/air-quality"
     openmeteo_forecast_url: str = "https://api.open-meteo.com/v1/forecast"
     openmeteo_geocoding_url: str = "https://geocoding-api.open-meteo.com/v1/search"
+
+    @field_validator("openmeteo_air_quality_url")
+    @classmethod
+    def ensure_air_quality_host(cls, value: str) -> str:
+        cleaned = value.strip()
+        if cleaned.startswith("https://api.open-meteo.com/v1/air-quality"):
+            return cleaned.replace(
+                "https://api.open-meteo.com/v1/air-quality",
+                "https://air-quality-api.open-meteo.com/v1/air-quality",
+            )
+        return cleaned
 
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"

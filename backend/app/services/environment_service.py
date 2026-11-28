@@ -1,0 +1,391 @@
+"""Environmental data orchestration: cache-first MongoDB TTL, live API fusion, and fallbacks."""
+
+import asyncio
+import math
+from datetime import datetime, timedelta, timezone
+from typing import Dict, List, Optional, Tuple
+
+from fastapi import status
+from pymongo.database import Database
+
+from app.core.config import Settings
+from app.core.exceptions import AervanaException
+from app.models.environment import (
+    AirQualityTrendPoint,
+    AqiSummary,
+    EnvironmentalSnapshotResponse,
+    MonitoringStation,
+    PollutantReading,
+    SourceDiagnostics,
+    StationDiscoveryResponse,
+    WeatherSummary,
+)
+from app.services.engine.aqi_calculator import (
+    calculate_overall_aqi,
+    classify_aqi,
+    compute_sub_index,
+)
+from app.services.external.openaq_client import OpenAQClient
+from app.services.external.openmeteo_client import (
+    OpenMeteoClient,
+    normalize_weather_payload,
+    parse_openmeteo_utc,
+)
+from app.utils.geo import haversine_km, make_grid_key
+
+POLLUTANT_META = [
+    ("pm25", "PM2.5", "pm2_5", "µg/m³", "Fine inhalable particles that penetrate deep into lungs."),
+    ("pm10", "PM10", "pm10", "µg/m³", "Coarse particles from road dust, pollen, and construction."),
+    ("no2", "NO₂", "nitrogen_dioxide", "µg/m³", "Nitrogen dioxide largely emitted by urban vehicle traffic."),
+    ("o3", "O₃", "ozone", "µg/m³", "Ground-level ozone formed under sunlight from precursor gases."),
+    ("so2", "SO₂", "sulphur_dioxide", "µg/m³", "Sulfur dioxide associated with fuel and industrial combustion."),
+    ("co", "CO", "carbon_monoxide", "mg/m³", "Carbon monoxide from incomplete combustion; converted cleanly to mg/m³."),
+]
+
+
+def _pick_station_reading(
+    stations: List[dict], parameter: str
+) -> Optional[Tuple[dict, dict]]:
+    """Find the freshest non-stale measurement for `parameter` from nearest station."""
+    for station in stations:
+        for m in station.get("measurements", []):
+            if m["parameter"] == parameter and not m.get("is_stale"):
+                return station, m
+    return None
+
+
+def _build_pollutant_cards(
+    stations: List[dict],
+    raw_openmeteo_aq: Optional[dict],
+) -> Tuple[List[PollutantReading], Dict[str, Tuple[Optional[float], str]]]:
+    """Assemble all 6 pollutant cards prioritizing measured OpenAQ readings with CAMS fallback."""
+    now = datetime.now(timezone.utc)
+    om_current = (raw_openmeteo_aq or {}).get("current") or {}
+    om_time = parse_openmeteo_utc(om_current.get("time"))
+    om_freshness = max(0, int((now - om_time).total_seconds() // 60)) if om_time else None
+
+    cards: List[PollutantReading] = []
+    aqi_inputs: Dict[str, Tuple[Optional[float], str]] = {}
+
+    for param, display_name, om_field, default_unit, desc in POLLUTANT_META:
+        station_hit = _pick_station_reading(stations, param)
+
+        if station_hit is not None:
+            st, m = station_hit
+            val = m["value"]
+            unit = m["unit"]
+            sub_idx = compute_sub_index(param, val, unit)
+            cat = classify_aqi(sub_idx)
+            aqi_inputs[param] = (val, unit)
+            cards.append(
+                PollutantReading(
+                    parameter=param,
+                    display_name=display_name,
+                    value=round(val, 2),
+                    unit=unit,
+                    sub_index_aqi=sub_idx,
+                    category=cat.label,
+                    severity=cat.severity,
+                    is_available=True,
+                    is_stale=bool(m.get("is_stale", False)),
+                    measured_at=m.get("measured_at"),
+                    freshness_minutes=m.get("freshness_minutes"),
+                    source=f"{st['name']} ({st['provider']})",
+                    source_type="station_measured",
+                    description=desc,
+                )
+            )
+            continue
+
+        # Fallback to Open-Meteo CAMS regional model if available
+        om_val = om_current.get(om_field)
+        if om_val is not None and not isinstance(om_val, bool):
+            try:
+                numeric_om = float(om_val)
+            except (TypeError, ValueError):
+                numeric_om = float("nan")
+            if not math.isnan(numeric_om) and numeric_om >= 0:
+                display_val = numeric_om / 1000.0 if param == "co" else numeric_om
+                display_unit = "mg/m³" if param == "co" else default_unit
+                sub_idx = compute_sub_index(param, display_val, display_unit)
+                cat = classify_aqi(sub_idx)
+                aqi_inputs[param] = (display_val, display_unit)
+                cards.append(
+                    PollutantReading(
+                        parameter=param,
+                        display_name=display_name,
+                        value=round(display_val, 3 if param == "co" else 1),
+                        unit=display_unit,
+                        sub_index_aqi=sub_idx,
+                        category=cat.label,
+                        severity=cat.severity,
+                        is_available=True,
+                        is_stale=om_freshness is not None and om_freshness > 180,
+                        measured_at=om_time,
+                        freshness_minutes=om_freshness,
+                        source="Open-Meteo CAMS Regional Model (CC BY 4.0)",
+                        source_type="regional_model",
+                        description=desc,
+                    )
+                )
+                continue
+
+        # Missing / unavailable state (never invent measurements)
+        cards.append(
+            PollutantReading(
+                parameter=param,
+                display_name=display_name,
+                value=None,
+                unit=default_unit,
+                sub_index_aqi=None,
+                category="No reading",
+                severity="info",
+                is_available=False,
+                is_stale=False,
+                measured_at=None,
+                freshness_minutes=None,
+                source="Measurement unavailable",
+                source_type="unavailable",
+                description=f"{display_name} reading is currently unavailable from local stations and regional feed.",
+            )
+        )
+
+    return cards, aqi_inputs
+
+
+def _build_trends(raw_openmeteo_aq: Optional[dict]) -> Tuple[List[AirQualityTrendPoint], List[AirQualityTrendPoint]]:
+    """Build 24-hour and 7-day trend curves from Open-Meteo hourly telemetry."""
+    if not raw_openmeteo_aq or not raw_openmeteo_aq.get("hourly"):
+        return [], []
+
+    hourly = raw_openmeteo_aq["hourly"]
+    times = hourly.get("time") or []
+    pm25_arr = hourly.get("pm2_5") or []
+    pm10_arr = hourly.get("pm10") or []
+    no2_arr = hourly.get("nitrogen_dioxide") or []
+    o3_arr = hourly.get("ozone") or []
+
+    cur_time = parse_openmeteo_utc((raw_openmeteo_aq.get("current") or {}).get("time"))
+    ref_now = cur_time or datetime.now(timezone.utc)
+    cutoff_24h = ref_now - timedelta(hours=24)
+
+    points_24h: List[AirQualityTrendPoint] = []
+    daily_buckets: Dict[str, List[Tuple[Optional[float], Optional[float], Optional[int]]]] = {}
+
+    for idx, t_str in enumerate(times):
+        ts = parse_openmeteo_utc(t_str)
+        if ts is None or ts > ref_now + timedelta(hours=2):
+            continue
+
+        p25 = pm25_arr[idx] if idx < len(pm25_arr) else None
+        p10 = pm10_arr[idx] if idx < len(pm10_arr) else None
+        n2 = no2_arr[idx] if idx < len(no2_arr) else None
+        o3v = o3_arr[idx] if idx < len(o3_arr) else None
+        sub_aqi = compute_sub_index("pm25", p25, "µg/m³")
+
+        if ts >= cutoff_24h and ts <= ref_now:
+            points_24h.append(
+                AirQualityTrendPoint(
+                    timestamp=ts,
+                    label=ts.strftime("%H:%M UTC"),
+                    pm25=round(float(p25), 1) if p25 is not None else None,
+                    pm10=round(float(p10), 1) if p10 is not None else None,
+                    no2=round(float(n2), 1) if n2 is not None else None,
+                    o3=round(float(o3v), 1) if o3v is not None else None,
+                    calculated_aqi=sub_aqi,
+                )
+            )
+
+        day_key = ts.strftime("%Y-%m-%d")
+        daily_buckets.setdefault(day_key, []).append((p25, p10, sub_aqi))
+
+    points_7d: List[AirQualityTrendPoint] = []
+    for day_key in sorted(daily_buckets.keys())[-7:]:
+        entries = daily_buckets[day_key]
+        valid_p25 = [float(x[0]) for x in entries if x[0] is not None]
+        valid_p10 = [float(x[1]) for x in entries if x[1] is not None]
+        valid_aqi = [int(x[2]) for x in entries if x[2] is not None]
+        day_dt = datetime.strptime(day_key, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        points_7d.append(
+            AirQualityTrendPoint(
+                timestamp=day_dt,
+                label=day_dt.strftime("%a"),
+                pm25=round(sum(valid_p25) / len(valid_p25), 1) if valid_p25 else None,
+                pm10=round(sum(valid_p10) / len(valid_p10), 1) if valid_p10 else None,
+                calculated_aqi=round(sum(valid_aqi) / len(valid_aqi)) if valid_aqi else None,
+            )
+        )
+
+    return points_24h, points_7d
+
+
+async def search_locations(
+    query: str,
+    settings: Settings,
+    openmeteo_client: OpenMeteoClient | None = None,
+) -> List[dict]:
+    client = openmeteo_client or OpenMeteoClient(settings)
+    try:
+        results = await client.search_locations(query)
+    except Exception as exc:
+        raise AervanaException(
+            code="GEOCODING_UNAVAILABLE",
+            message="Location lookup service is temporarily unavailable.",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        ) from exc
+    if not results:
+        raise AervanaException(
+            code="LOCATION_NOT_FOUND",
+            message=f"No matching location found for '{query.strip()}'.",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    return results
+
+
+async def get_current_environment(
+    db: Optional[Database],
+    settings: Settings,
+    lat: float,
+    lon: float,
+    location_name: str,
+    force_refresh: bool = False,
+    openaq_client: OpenAQClient | None = None,
+    openmeteo_client: OpenMeteoClient | None = None,
+) -> EnvironmentalSnapshotResponse:
+    """Retrieve live or TTL-cached air quality, weather, and OpenAQ monitoring stations."""
+    location_key = make_grid_key(lat, lon)
+    now = datetime.now(timezone.utc)
+
+    # 1. Cache-first lookup
+    cached_doc: Optional[dict] = None
+    if db is not None:
+        cached_doc = db["environmental_snapshots"].find_one({"location_key": location_key})
+        if cached_doc and not force_refresh:
+            expires_at = cached_doc.get("expires_at")
+            if isinstance(expires_at, datetime) and expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=timezone.utc)
+            if expires_at and expires_at > now:
+                payload = dict(cached_doc["payload"])
+                payload["location_name"] = location_name
+                payload["diagnostics"]["cache_hit"] = True
+                return EnvironmentalSnapshotResponse(**payload)
+
+    # 2. Concurrent live upstream calls
+    aq_client = openaq_client or OpenAQClient(settings)
+    om_client = openmeteo_client or OpenMeteoClient(settings)
+
+    (openaq_status, openaq_msg, raw_stations), (om_aq_status, raw_om_aq), (
+        om_weather_status,
+        raw_om_weather,
+    ) = await asyncio.gather(
+        aq_client.discover_stations_and_latest(lat, lon, radius_km=25, limit=8),
+        om_client.fetch_air_quality(lat, lon),
+        om_client.fetch_weather(lat, lon),
+    )
+
+    # Attach exact distance to each valid station & sort closest first
+    stations: List[MonitoringStation] = []
+    enriched_station_dicts: List[dict] = []
+    for st in raw_stations:
+        dist = haversine_km(lat, lon, st["lat"], st["lon"])
+        st["distance_km"] = dist
+        enriched_station_dicts.append(st)
+    enriched_station_dicts.sort(key=lambda s: s["distance_km"])
+    stations = [MonitoringStation(**s) for s in enriched_station_dicts]
+
+    # 3. Graceful stale cache fallback if BOTH live AQ & weather sources failed
+    if openaq_status != "ok" and om_aq_status != "ok" and om_weather_status != "ok":
+        if cached_doc is not None:
+            stale_payload = dict(cached_doc["payload"])
+            stale_payload["location_name"] = location_name
+            stale_payload["diagnostics"]["cache_hit"] = True
+            stale_payload["diagnostics"]["is_stale"] = True
+            return EnvironmentalSnapshotResponse(**stale_payload)
+        raise AervanaException(
+            code="UPSTREAM_ENVIRONMENTAL_UNAVAILABLE",
+            message="Live air quality and weather providers are temporarily unreachable.",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    # 4. Deterministic unit validation, pollutant card construction, & US EPA AQI
+    pollutant_cards, aqi_inputs = _build_pollutant_cards(enriched_station_dicts, raw_om_aq)
+    aqi_dict = calculate_overall_aqi(aqi_inputs)
+    weather_dict = normalize_weather_payload(raw_om_weather)
+    trend_24h, trend_7d = _build_trends(raw_om_aq)
+
+    expires_at = now + timedelta(minutes=max(5, settings.env_cache_ttl_minutes))
+    attributions = ["Open-Meteo Air Quality & Weather (CC BY 4.0)"]
+    if stations:
+        attributions.insert(0, "OpenAQ API v3 Monitoring Stations")
+    attributions.append("Map data © OpenStreetMap contributors")
+
+    snapshot = EnvironmentalSnapshotResponse(
+        location_key=location_key,
+        location_name=location_name,
+        lat=round(lat, 4),
+        lon=round(lon, 4),
+        aqi=AqiSummary(**aqi_dict),
+        pollutants=pollutant_cards,
+        weather=WeatherSummary(**weather_dict),
+        stations=stations,
+        trend_24h=trend_24h,
+        trend_7d=trend_7d,
+        diagnostics=SourceDiagnostics(
+            openaq_status=openaq_status,
+            openaq_message=openaq_msg,
+            openmeteo_aq_status=om_aq_status,
+            openmeteo_weather_status=om_weather_status,
+            cache_hit=False,
+            is_stale=False,
+            fetched_at=now,
+            expires_at=expires_at,
+            attributions=attributions,
+        ),
+    )
+
+    if db is not None:
+        cache_record = {
+            "location_key": location_key,
+            "fetched_at": now,
+            "expires_at": expires_at,
+            "payload": snapshot.model_dump(mode="json"),
+        }
+        existing = db["environmental_snapshots"].find_one({"location_key": location_key})
+        if existing is None:
+            db["environmental_snapshots"].insert_one(cache_record)
+        else:
+            db["environmental_snapshots"].update_one(
+                {"location_key": location_key}, {"$set": cache_record}
+            )
+
+    return snapshot
+
+
+async def discover_nearby_stations(
+    settings: Settings,
+    lat: float,
+    lon: float,
+    location_name: str,
+    radius_km: int = 25,
+    openaq_client: OpenAQClient | None = None,
+) -> StationDiscoveryResponse:
+    """Discover real monitoring stations from OpenAQ v3 near coordinates."""
+    aq_client = openaq_client or OpenAQClient(settings)
+    openaq_status, openaq_msg, raw_stations = await aq_client.discover_stations_and_latest(
+        lat, lon, radius_km=radius_km, limit=10
+    )
+    for st in raw_stations:
+        st["distance_km"] = haversine_km(lat, lon, st["lat"], st["lon"])
+    raw_stations.sort(key=lambda s: s["distance_km"])
+    stations = [MonitoringStation(**s) for s in raw_stations]
+
+    return StationDiscoveryResponse(
+        location_name=location_name,
+        lat=round(lat, 4),
+        lon=round(lon, 4),
+        radius_km=radius_km,
+        openaq_status=openaq_status,
+        openaq_message=openaq_msg,
+        stations=stations,
+        fetched_at=datetime.now(timezone.utc),
+    )

@@ -3,6 +3,7 @@ import { BrowserRouter } from 'react-router-dom';
 import Button from './components/common/Button';
 import Card from './components/common/Card';
 import { AuthProvider } from './context/AuthContext';
+import { EnvironmentProvider } from './context/EnvironmentContext';
 import AppRouter from './router';
 
 class ErrorBoundary extends Component {
@@ -39,9 +40,11 @@ export default function App() {
   return (
     <ErrorBoundary>
       <AuthProvider>
-        <BrowserRouter>
-          <AppRouter />
-        </BrowserRouter>
+        <EnvironmentProvider>
+          <BrowserRouter>
+            <AppRouter />
+          </BrowserRouter>
+        </EnvironmentProvider>
       </AuthProvider>
     </ErrorBoundary>
   );

@@ -1,8 +1,8 @@
 export const LOCATION_PRESETS = [
-  { name: 'South Delhi · Hauz Khas', city: 'New Delhi', zone: 'Hauz Khas', country: 'India' },
-  { name: 'Gurugram · DLF Phase IV', city: 'Gurugram', zone: 'DLF Phase IV', country: 'India' },
-  { name: 'Bengaluru · Indiranagar', city: 'Bengaluru', zone: 'Indiranagar', country: 'India' },
-  { name: 'Mumbai · Bandra West', city: 'Mumbai', zone: 'Bandra West', country: 'India' },
+  { name: 'South Delhi · Hauz Khas', city: 'New Delhi', zone: 'Hauz Khas', country: 'India', lat: 28.5494, lon: 77.2001 },
+  { name: 'Gurugram · DLF Phase IV', city: 'Gurugram', zone: 'DLF Phase IV', country: 'India', lat: 28.4646, lon: 77.0819 },
+  { name: 'Bengaluru · Indiranagar', city: 'Bengaluru', zone: 'Indiranagar', country: 'India', lat: 12.9784, lon: 77.6408 },
+  { name: 'Mumbai · Bandra West', city: 'Mumbai', zone: 'Bandra West', country: 'India', lat: 19.0596, lon: 72.8295 },
 ];
 
 export const AGE_GROUP_OPTIONS = [
@@ -66,7 +66,14 @@ export function formatOptionLabel(options, value) {
 
 export function buildLocationObject(nameOrPreset) {
   if (typeof nameOrPreset === 'object' && nameOrPreset?.name) {
-    return nameOrPreset;
+    return {
+      name: nameOrPreset.name,
+      city: nameOrPreset.city || nameOrPreset.name,
+      zone: nameOrPreset.zone || nameOrPreset.city || nameOrPreset.name,
+      country: nameOrPreset.country || 'Global',
+      lat: typeof nameOrPreset.lat === 'number' ? nameOrPreset.lat : 28.5494,
+      lon: typeof nameOrPreset.lon === 'number' ? nameOrPreset.lon : 77.2001,
+    };
   }
   const text = String(nameOrPreset || 'South Delhi · Hauz Khas').trim();
   const preset = LOCATION_PRESETS.find((p) => p.name.toLowerCase() === text.toLowerCase());
@@ -77,5 +84,7 @@ export function buildLocationObject(nameOrPreset) {
     city: parts[0] || text,
     zone: parts[1] || parts[0] || text,
     country: 'India',
+    lat: 28.5494,
+    lon: 77.2001,
   };
 }

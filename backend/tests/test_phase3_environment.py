@@ -1,0 +1,280 @@
+"""Phase 3 tests: US EPA AQI math, unit validation, OpenAQ v3 & Open-Meteo parsing, cache & fallbacks."""
+
+import asyncio
+from datetime import datetime, timedelta, timezone
+
+import httpx
+import pytest
+
+from app.core.config import Settings
+from app.services.engine.aqi_calculator import (
+    calculate_overall_aqi,
+    compute_sub_index,
+    convert_to_epa_target_unit,
+)
+from app.services.environment_service import get_current_environment, search_locations
+from app.services.external.openaq_client import OpenAQClient
+from app.services.external.openmeteo_client import OpenMeteoClient
+
+
+def test_epa_2024_pm25_breakpoints_and_categories() -> None:
+    assert compute_sub_index("pm25", 0.0, "µg/m³") == 0
+    assert compute_sub_index("pm25", 9.0, "µg/m³") == 50
+    assert compute_sub_index("pm25", 9.1, "µg/m³") == 51
+    assert compute_sub_index("pm25", 35.4, "µg/m³") == 100
+    assert compute_sub_index("pm25", 35.5, "µg/m³") == 101
+    assert compute_sub_index("pm25", 55.4, "µg/m³") == 150
+    assert compute_sub_index("pm25", 55.5, "µg/m³") == 151
+    assert compute_sub_index("pm25", 225.4, "µg/m³") == 300
+    assert compute_sub_index("pm25", 325.4, "µg/m³") == 500
+
+
+def test_unit_validation_conversions_and_invalid_rejections() -> None:
+    # 0.0504 mg/m³ PM2.5 == 50.4 µg/m³ -> Sensitive sub-index
+    assert convert_to_epa_target_unit("pm25", 0.0504, "mg/m³") == pytest.approx(50.4)
+    assert compute_sub_index("pm25", 0.0504, "mg/m³") == compute_sub_index("pm25", 50.4, "µg/m³")
+
+    # CO: 1.145 mg/m³ == 1.0 ppm
+    assert convert_to_epa_target_unit("co", 1.145, "mg/m³") == pytest.approx(1.0)
+    assert convert_to_epa_target_unit("co", 1145.0, "µg/m³") == pytest.approx(1.0)
+
+    # Reject invalid values and units
+    assert compute_sub_index("pm25", -5.0, "µg/m³") is None
+    assert compute_sub_index("pm25", float("nan"), "µg/m³") is None
+    assert compute_sub_index("pm25", 20.0, "unknown_unit") is None
+    assert compute_sub_index("pm25", None, "µg/m³") is None
+
+
+def test_overall_aqi_distinguishes_dominant_pollutant_and_missing_inputs() -> None:
+    result = calculate_overall_aqi(
+        {
+            "pm25": (50.4, "µg/m³"),
+            "pm10": (92.0, "µg/m³"),
+            "no2": (28.1, "µg/m³"),
+            "co": (None, "mg/m³"),
+        }
+    )
+    assert result["dominant_pollutant"] == "pm25"
+    assert result["value"] == result["sub_indices"]["pm25"]
+    assert 101 <= result["value"] <= 150
+    assert result["category"] == "Unhealthy for Sensitive Groups"
+    assert "co" not in result["sub_indices"]
+
+    empty = calculate_overall_aqi({"pm25": (None, "µg/m³")})
+    assert empty["value"] is None
+    assert empty["category"] == "Unavailable"
+
+
+def test_openaq_v3_station_discovery_missing_coords_and_freshness() -> None:
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    stale_iso = (datetime.now(timezone.utc) - timedelta(hours=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/locations"):
+            return httpx.Response(
+                200,
+                headers={"x-ratelimit-limit": "60", "x-ratelimit-remaining": "59"},
+                json={
+                    "results": [
+                        {
+                            "id": 101,
+                            "name": "Hauz Khas CPCB",
+                            "locality": "South Delhi",
+                            "country": {"name": "India"},
+                            "provider": {"name": "CPCB"},
+                            "owner": {"name": "CPCB"},
+                            "coordinates": {"latitude": 28.55, "longitude": 77.20},
+                            "sensors": [
+                                {"id": 1, "parameter": {"name": "pm25", "units": "µg/m³", "displayName": "PM2.5"}},
+                                {"id": 2, "parameter": {"name": "co", "units": "mg/m³", "displayName": "CO"}},
+                            ],
+                        },
+                        {
+                            "id": 999,
+                            "name": "Broken Station",
+                            "coordinates": {"latitude": 999.0, "longitude": 77.2},
+                            "sensors": [],
+                        },
+                    ]
+                },
+            )
+        if request.url.path.endswith("/locations/101/latest"):
+            return httpx.Response(
+                200,
+                json={
+                    "results": [
+                        {"sensorsId": 1, "value": 42.5, "datetime": {"utc": now_iso}},
+                        {"sensorsId": 2, "value": 1.2, "datetime": {"utc": stale_iso}},
+                    ]
+                },
+            )
+        return httpx.Response(404)
+
+    settings = Settings(environment="test", openaq_api_key="test-openaq-key")
+    client = OpenAQClient(settings, transport=httpx.MockTransport(handler))
+    status_code, _, stations = asyncio.run(client.discover_stations_and_latest(28.5494, 77.2001))
+
+    assert status_code == "ok"
+    assert len(stations) == 1  # Broken coordinate station filtered out
+    assert stations[0]["name"] == "Hauz Khas CPCB"
+    pm25_item = next(m for m in stations[0]["measurements"] if m["parameter"] == "pm25")
+    co_item = next(m for m in stations[0]["measurements"] if m["parameter"] == "co")
+    assert pm25_item["value"] == 42.5
+    assert pm25_item["is_stale"] is False
+    assert co_item["is_stale"] is True
+    assert client.last_rate_limit["remaining"] == "59"
+
+
+def test_openaq_without_key_returns_honest_status_and_no_fake_stations() -> None:
+    settings = Settings(environment="test", openaq_api_key="")
+    client = OpenAQClient(settings)
+    status_code, msg, stations = asyncio.run(client.discover_stations_and_latest(28.5494, 77.2001))
+    assert status_code == "api_key_required"
+    assert "OPENAQ_API_KEY" in msg
+    assert stations == []
+
+
+def test_environment_orchestration_caches_and_handles_stale_fallback(test_db) -> None:
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:00")
+    calls = {"aq": 0, "weather": 0}
+
+    def om_handler(request: httpx.Request) -> httpx.Response:
+        if "air-quality" in str(request.url):
+            calls["aq"] += 1
+            return httpx.Response(
+                200,
+                json={
+                    "current": {
+                        "time": now_iso,
+                        "pm2_5": 38.2,
+                        "pm10": 71.0,
+                        "nitrogen_dioxide": 24.5,
+                        "sulphur_dioxide": 8.0,
+                        "ozone": 41.0,
+                        "carbon_monoxide": None,  # simulated missing CO reading
+                    },
+                    "hourly": {
+                        "time": [now_iso],
+                        "pm2_5": [38.2],
+                        "pm10": [71.0],
+                        "nitrogen_dioxide": [24.5],
+                        "ozone": [41.0],
+                    },
+                },
+            )
+        calls["weather"] += 1
+        return httpx.Response(
+            200,
+            json={
+                "current": {
+                    "time": now_iso,
+                    "temperature_2m": 16.4,
+                    "apparent_temperature": 15.8,
+                    "relative_humidity_2m": 62,
+                    "precipitation": 0.0,
+                    "weather_code": 2,
+                    "wind_speed_10m": 8.2,
+                    "wind_direction_10m": 315.0,
+                },
+                "hourly": {
+                    "time": [now_iso],
+                    "temperature_2m": [16.4],
+                    "relative_humidity_2m": [62],
+                    "precipitation": [0.0],
+                    "wind_speed_10m": [8.2],
+                    "wind_direction_10m": [315.0],
+                },
+            },
+        )
+
+    settings = Settings(environment="test", openaq_api_key="", env_cache_ttl_minutes=20)
+    aq_client = OpenAQClient(settings)
+    om_client = OpenMeteoClient(settings, transport=httpx.MockTransport(om_handler))
+
+    # First call: live fetch + populates MongoDB cache
+    snap1 = asyncio.run(
+        get_current_environment(
+            db=test_db,
+            settings=settings,
+            lat=28.5494,
+            lon=77.2001,
+            location_name="South Delhi · Hauz Khas",
+            openaq_client=aq_client,
+            openmeteo_client=om_client,
+        )
+    )
+    assert snap1.diagnostics.cache_hit is False
+    assert snap1.diagnostics.is_stale is False
+    assert snap1.aqi.dominant_pollutant == "pm25"
+    assert snap1.weather.wind_compass == "NW"
+    co_card = next(p for p in snap1.pollutants if p.parameter == "co")
+    assert co_card.is_available is False
+    assert co_card.value is None
+    assert calls["aq"] == 1
+
+    # Second call within TTL: served directly from MongoDB cache (0 extra upstream calls)
+    snap2 = asyncio.run(
+        get_current_environment(
+            db=test_db,
+            settings=settings,
+            lat=28.5494,
+            lon=77.2001,
+            location_name="South Delhi · Hauz Khas",
+            openaq_client=aq_client,
+            openmeteo_client=om_client,
+        )
+    )
+    assert snap2.diagnostics.cache_hit is True
+    assert calls["aq"] == 1
+
+    # Third call forced refresh when upstream fails -> graceful stale cache fallback
+    def failing_handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503)
+
+    failing_om = OpenMeteoClient(settings, transport=httpx.MockTransport(failing_handler))
+    snap3 = asyncio.run(
+        get_current_environment(
+            db=test_db,
+            settings=settings,
+            lat=28.5494,
+            lon=77.2001,
+            location_name="South Delhi · Hauz Khas",
+            force_refresh=True,
+            openaq_client=aq_client,
+            openmeteo_client=failing_om,
+        )
+    )
+    assert snap3.diagnostics.is_stale is True
+    assert snap3.diagnostics.cache_hit is True
+
+
+def test_invalid_location_search_and_invalid_coordinates(client) -> None:
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={"full_name": "Env User", "email": "env@example.com", "password": "CleanAir2026"},
+    )
+    headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+
+    # Invalid coordinates rejected via Pydantic 422
+    bad_coords = client.get("/api/v1/environment/current?lat=120&lon=77", headers=headers)
+    assert bad_coords.status_code == 422
+    assert bad_coords.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    # Empty/too short geocoding query rejected via 422
+    short_q = client.get("/api/v1/locations/search?q=a", headers=headers)
+    assert short_q.status_code == 422
+
+    # Unmatched location query returns 404 LOCATION_NOT_FOUND
+    def empty_geo(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"results": []})
+
+    settings = Settings(environment="test")
+    om = OpenMeteoClient(settings, transport=httpx.MockTransport(empty_geo))
+    with pytest.raises(Exception) as exc_info:
+        asyncio.run(search_locations("NowhereCityXYZ", settings, openmeteo_client=om))
+    assert getattr(exc_info.value, "status_code", None) == 404
+
+    # Public methodology endpoint returns documented breakpoints
+    meth = client.get("/api/v1/meta/aqi-methodology")
+    assert meth.status_code == 200
+    assert "pm25" in meth.json()["breakpoints"]

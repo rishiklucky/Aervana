@@ -13,6 +13,8 @@ class LocationInfo(BaseModel):
     city: str = Field(default="New Delhi", min_length=1, max_length=80)
     zone: str = Field(default="Hauz Khas", min_length=1, max_length=80)
     country: str = Field(default="India", min_length=1, max_length=80)
+    lat: float = Field(default=28.5494, ge=-90.0, le=90.0)
+    lon: float = Field(default=77.2001, ge=-180.0, le=180.0)
 
 
 class RegisterRequest(BaseModel):

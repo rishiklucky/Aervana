@@ -1,31 +1,68 @@
-import { Bell, ChevronDown, MapPin, Menu } from 'lucide-react';
-import { useState } from 'react';
+import { Bell, ChevronDown, MapPin, Menu, RefreshCw, Search } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { searchLocations } from '../../api/environmentApi';
 import { useAuth } from '../../context/AuthContext';
+import { useEnvironment } from '../../context/EnvironmentContext';
+import { formatLocalTime } from '../../utils/environmentFormatters';
 import { LOCATION_PRESETS } from '../../utils/profileOptions';
 import BackendStatusPill from '../common/BackendStatusPill';
 
 export default function TopHeader({ title, onOpenDrawer }) {
   const { user, updateLocation } = useAuth();
+  const { snapshot, loading: envLoading, refreshEnvironment } = useEnvironment();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [geoResults, setGeoResults] = useState([]);
+  const [geoLoading, setGeoLoading] = useState(false);
+  const [geoError, setGeoError] = useState('');
   const [savingLocation, setSavingLocation] = useState(false);
 
   const activeLocationName = user?.active_location?.name || 'South Delhi · Hauz Khas';
-  const filteredLocations = LOCATION_PRESETS.filter((loc) =>
+  const filteredPresets = LOCATION_PRESETS.filter((loc) =>
     loc.name.toLowerCase().includes(query.trim().toLowerCase())
   );
 
-  const handleSelectLocation = async (locObjOrName) => {
+  useEffect(() => {
+    const q = query.trim();
+    if (!pickerOpen || q.length < 2) {
+      setGeoResults([]);
+      setGeoError('');
+      return undefined;
+    }
+
+    const timer = setTimeout(async () => {
+      setGeoLoading(true);
+      setGeoError('');
+      try {
+        const items = await searchLocations(q);
+        setGeoResults(items);
+      } catch (err) {
+        setGeoResults([]);
+        setGeoError(err?.message || 'No matching cities found.');
+      } finally {
+        setGeoLoading(false);
+      }
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [pickerOpen, query]);
+
+  const handleSelectLocation = async (locObj) => {
     setSavingLocation(true);
     try {
-      await updateLocation(locObjOrName);
+      await updateLocation(locObj);
       setPickerOpen(false);
       setQuery('');
+      setGeoResults([]);
     } finally {
       setSavingLocation(false);
     }
   };
+
+  const fetchedLabel = snapshot?.diagnostics?.fetched_at
+    ? `Updated ${formatLocalTime(snapshot.diagnostics.fetched_at)}`
+    : 'Syncing telemetry...';
 
   return (
     <header className="sticky top-0 z-30 glass-chrome border-b border-outline-variant">
@@ -62,8 +99,17 @@ export default function TopHeader({ title, onOpenDrawer }) {
             <BackendStatusPill />
           </div>
           <span className="hidden md:inline font-mono text-mono-sm text-on-surface-variant tabular-nums">
-            Sample · 06:05 AM
+            {fetchedLabel}
           </span>
+          <button
+            type="button"
+            onClick={refreshEnvironment}
+            disabled={envLoading}
+            aria-label="Refresh environmental telemetry"
+            className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface border border-outline-variant text-on-surface hover:bg-primary-container transition-colors duration-state-change disabled:opacity-50"
+          >
+            <RefreshCw className={`w-4 h-4 ${envLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+          </button>
           <Link
             to="/settings"
             aria-label="Notifications and alerts"
@@ -84,29 +130,22 @@ export default function TopHeader({ title, onOpenDrawer }) {
 
       {pickerOpen ? (
         <div className="border-t border-outline-variant bg-surface-container-lowest px-lg lg:px-xl py-md">
-          <div className="max-w-xl flex flex-col gap-sm">
+          <div className="max-w-2xl flex flex-col gap-sm">
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-sm">
-              <label htmlFor="location-search-input" className="sr-only">
-                Search neighborhood or monitoring zone
-              </label>
-              <input
-                id="location-search-input"
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search city or type custom zone..."
-                className="flex-1 min-h-[44px] px-md py-sm rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:outline-none focus:border-secondary"
-              />
-              {query.trim().length >= 2 ? (
-                <button
-                  type="button"
-                  disabled={savingLocation}
-                  onClick={() => handleSelectLocation(query.trim())}
-                  className="min-h-[44px] px-md py-sm rounded bg-primary text-on-primary font-label text-label-md hover:bg-secondary disabled:opacity-50"
-                >
-                  Save Zone
-                </button>
-              ) : null}
+              <div className="relative flex-1 flex items-center">
+                <Search className="w-4 h-4 text-on-surface-variant absolute left-3 pointer-events-none" />
+                <label htmlFor="location-search-input" className="sr-only">
+                  Search city or neighborhood globally
+                </label>
+                <input
+                  id="location-search-input"
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search any city worldwide (e.g., Delhi, London, Tokyo)..."
+                  className="w-full min-h-[44px] pl-10 pr-md py-sm rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:outline-none focus:border-secondary"
+                />
+              </div>
               <button
                 type="button"
                 onClick={() => setPickerOpen(false)}
@@ -115,23 +154,58 @@ export default function TopHeader({ title, onOpenDrawer }) {
                 Close
               </button>
             </div>
-            <div className="flex flex-wrap gap-xs">
-              {filteredLocations.map((loc) => (
-                <button
-                  key={loc.name}
-                  type="button"
-                  disabled={savingLocation}
-                  onClick={() => handleSelectLocation(loc)}
-                  className={[
-                    'px-md py-xs rounded-full border font-label text-label-sm transition-colors duration-state-change',
-                    loc.name === activeLocationName
-                      ? 'bg-primary text-on-primary border-primary'
-                      : 'bg-surface border-outline-variant text-on-surface hover:border-secondary',
-                  ].join(' ')}
-                >
-                  {loc.name}
-                </button>
-              ))}
+
+            {geoLoading ? (
+              <span className="font-body text-body-sm text-on-surface-variant">
+                Searching Open-Meteo geocoding directory...
+              </span>
+            ) : geoError ? (
+              <span className="font-body text-body-sm text-warning-orange">{geoError}</span>
+            ) : null}
+
+            {geoResults.length > 0 ? (
+              <div className="flex flex-col gap-xs">
+                <span className="font-label text-label-sm text-secondary">
+                  Geocoding Results (Select to switch live monitoring)
+                </span>
+                <div className="flex flex-wrap gap-xs">
+                  {geoResults.map((item) => (
+                    <button
+                      key={`${item.name}-${item.lat}-${item.lon}`}
+                      type="button"
+                      disabled={savingLocation}
+                      onClick={() => handleSelectLocation(item)}
+                      className="min-h-[38px] px-md py-xs rounded-full border border-outline-variant bg-surface hover:border-secondary font-label text-label-sm text-on-surface"
+                    >
+                      {item.name}, {item.country}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            <div className="flex flex-col gap-xs">
+              <span className="font-label text-label-sm text-on-surface-variant">
+                Quick Presets
+              </span>
+              <div className="flex flex-wrap gap-xs">
+                {filteredPresets.map((loc) => (
+                  <button
+                    key={loc.name}
+                    type="button"
+                    disabled={savingLocation}
+                    onClick={() => handleSelectLocation(loc)}
+                    className={[
+                      'min-h-[36px] px-md py-xs rounded-full border font-label text-label-sm transition-colors duration-state-change',
+                      loc.name === activeLocationName
+                        ? 'bg-primary text-on-primary border-primary'
+                        : 'bg-surface border-outline-variant text-on-surface hover:border-secondary',
+                    ].join(' ')}
+                  >
+                    {loc.name}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>
