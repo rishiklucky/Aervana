@@ -1,6 +1,5 @@
 # Environment variables (never commit real secrets)
 .env
-.env.example
 .env.local
 .env.*.local
 backend/.env
@@ -38,8 +37,8 @@ Thumbs.db
 .idea/
 *.log
 
+# Reference & internal workspace docs
 evaluation_traceability.md
 Global_Master_Prompt.txt
 project_rules.md
-
 stitch_aervana_environmental_intelligence_platform/
