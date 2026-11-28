@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import List
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -105,10 +105,37 @@ class Settings(BaseSettings):
     def normalize_environment(cls, value: str) -> str:
         return value.strip().lower() or "development"
 
+    @field_validator("jwt_algorithm")
+    @classmethod
+    def validate_jwt_algorithm(cls, value: str) -> str:
+        alg = value.strip().upper()
+        if alg not in {"HS256", "HS384", "HS512"}:
+            raise ValueError("Unsupported JWT algorithm; must be HS256, HS384, or HS512.")
+        return alg
+
+    @model_validator(mode="after")
+    def validate_production_secrets(self) -> "Settings":
+        if self.environment == "production":
+            secret = (self.jwt_secret_key or "").strip()
+            insecure_defaults = {
+                "dev-only-change-in-production-use-32-bytes",
+                "replace-with-a-strong-32-byte-random-secret",
+                "changeme",
+            }
+            if len(secret) < 32 or secret in insecure_defaults:
+                raise ValueError(
+                    "JWT_SECRET_KEY must be set to a strong >= 32-character secret in production."
+                )
+        return self
+
     @property
     def cors_origin_list(self) -> List[str]:
         """Parse comma-separated CORS origins cleanly without wildcards."""
-        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        return [
+            origin.strip()
+            for origin in self.cors_origins.split(",")
+            if origin.strip() and origin.strip() != "*"
+        ]
 
     @property
     def gemini_model_chain(self) -> List[str]:

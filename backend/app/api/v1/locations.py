@@ -5,6 +5,7 @@ from typing import List
 from fastapi import APIRouter, Depends, Query
 
 from app.core.config import Settings, get_settings
+from app.core.rate_limit import enforce_location_search_rate_limit
 from app.core.security import get_current_user
 from app.models.environment import LocationSearchItem
 from app.services.environment_service import search_locations
@@ -15,6 +16,7 @@ router = APIRouter(prefix="/locations", tags=["Locations"])
 @router.get(
     "/search",
     response_model=List[LocationSearchItem],
+    dependencies=[Depends(enforce_location_search_rate_limit)],
     summary="Search cities or neighborhoods to resolve coordinates",
 )
 async def search_location_candidates(

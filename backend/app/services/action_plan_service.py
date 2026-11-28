@@ -377,7 +377,12 @@ def list_action_plan_history(
     limit: int = 14,
 ) -> List[ActionPlanHistoryItem]:
     """Return user's chronological daily action plan history (strictly scoped to user_id)."""
-    cursor = db["action_plans"].find({"user_id": user_id}).sort("plan_date", -1).limit(limit)
+    cursor = (
+        db["action_plans"]
+        .find({"user_id": user_id}, {"recommendations": 0})
+        .sort("plan_date", -1)
+        .limit(limit)
+    )
     results: List[ActionPlanHistoryItem] = []
     for doc in cursor:
         supporting = doc.get("supporting_environmental_info") or {}

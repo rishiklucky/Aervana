@@ -11,16 +11,32 @@ from app.core.exceptions import AervanaException
 
 
 class SlidingWindowRateLimiter:
-    """Thread-safe per-key sliding window rate limiter."""
+    """Thread-safe per-key sliding window rate limiter with bounded bucket pruning."""
 
-    def __init__(self) -> None:
+    def __init__(self, max_buckets: int = 1024) -> None:
         self._buckets: dict[str, deque[float]] = defaultdict(deque)
+        self._max_buckets = max_buckets
         self._lock = Lock()
 
     def check(self, key: str, limit: int, window_seconds: int = 60) -> None:
         now = monotonic()
         cutoff = now - window_seconds
         with self._lock:
+            if key not in self._buckets and len(self._buckets) >= self._max_buckets:
+                stale_keys = [
+                    k
+                    for k, q in self._buckets.items()
+                    if not q or q[-1] < cutoff
+                ]
+                for stale_key in stale_keys:
+                    del self._buckets[stale_key]
+                if len(self._buckets) >= self._max_buckets:
+                    oldest_key = min(
+                        self._buckets,
+                        key=lambda k: self._buckets[k][-1] if self._buckets[k] else 0.0,
+                    )
+                    del self._buckets[oldest_key]
+
             bucket = self._buckets[key]
             while bucket and bucket[0] < cutoff:
                 bucket.popleft()
@@ -66,5 +82,20 @@ def enforce_ai_rate_limit(
     rate_limiter.check(
         key=f"ai:{client_ip}:{request.url.path}",
         limit=settings.rate_limit_ai_per_minute,
+        window_seconds=60,
+    )
+
+
+def enforce_location_search_rate_limit(
+    request: Request,
+    settings: Settings = Depends(get_settings),
+) -> None:
+    """Protect upstream geocoding quota against rapid query bursts."""
+    if settings.environment == "test":
+        return
+    client_ip = request.client.host if request.client else "unknown"
+    rate_limiter.check(
+        key=f"geo:{client_ip}:{request.url.path}",
+        limit=max(60, settings.rate_limit_ai_per_minute * 3),
         window_seconds=60,
     )

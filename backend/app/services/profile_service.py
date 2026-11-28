@@ -139,14 +139,13 @@ def update_user_profile(
 
     query_id = ObjectId(user_id) if ObjectId.is_valid(user_id) else user_id
     db["users"].update_one({"_id": query_id}, {"$set": updates})
-    updated_doc = db["users"].find_one({"_id": query_id})
+    updated_doc = db["users"].find_one({"_id": query_id}, {"password_hash": 0})
     if updated_doc is None:
         raise AervanaException(
             code="USER_NOT_FOUND",
             message="User account not found.",
             status_code=status.HTTP_404_NOT_FOUND,
         )
-    updated_doc.pop("password_hash", None)
     return _serialize_user_doc(updated_doc)
 
 

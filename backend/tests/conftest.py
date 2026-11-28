@@ -52,25 +52,56 @@ class InMemoryCollection:
                 return False
         return True
 
+    @staticmethod
+    def _apply_projection(doc: dict, projection: dict | None) -> dict:
+        result = copy.deepcopy(doc)
+        if not projection:
+            return result
+        has_exclusions = any(val == 0 for val in projection.values())
+        if has_exclusions:
+            for key, flag in projection.items():
+                if flag != 0:
+                    continue
+                if "." in key:
+                    parent_key, child_key = key.split(".", 1)
+                    parent_val = result.get(parent_key)
+                    if isinstance(parent_val, list):
+                        for item in parent_val:
+                            if isinstance(item, dict):
+                                item.pop(child_key, None)
+                    elif isinstance(parent_val, dict):
+                        parent_val.pop(child_key, None)
+                else:
+                    result.pop(key, None)
+            return result
+        return {k: v for k, v in result.items() if projection.get(k, 0) or k == "_id"}
+
     def find_one(self, query: dict, projection: dict | None = None) -> dict | None:
         for doc in self._docs:
             if self._matches(doc, query):
-                result = copy.deepcopy(doc)
-                if projection:
-                    result = {k: v for k, v in result.items() if projection.get(k, 0) or k == "_id"}
-                return result
+                return self._apply_projection(doc, projection)
         return None
 
     def find(self, query: dict | None = None, projection: dict | None = None) -> InMemoryCursor:
         q = query or {}
-        matched = []
-        for doc in self._docs:
-            if self._matches(doc, q):
-                item = copy.deepcopy(doc)
-                if projection:
-                    item = {k: v for k, v in item.items() if projection.get(k, 0) or k == "_id"}
-                matched.append(item)
+        matched = [self._apply_projection(doc, projection) for doc in self._docs if self._matches(doc, q)]
         return InMemoryCursor(matched)
+
+    def aggregate(self, pipeline: list[dict]) -> list[dict]:
+        rows = [copy.deepcopy(d) for d in self._docs]
+        for stage in pipeline:
+            if "$match" in stage:
+                rows = [d for d in rows if self._matches(d, stage["$match"])]
+            elif "$group" in stage:
+                spec = stage["$group"]
+                group_expr = str(spec.get("_id", ""))
+                field = group_expr[1:] if group_expr.startswith("$") else group_expr
+                counts: dict = {}
+                for d in rows:
+                    key_val = d.get(field)
+                    counts[key_val] = counts.get(key_val, 0) + 1
+                rows = [{"_id": k, "count": v} for k, v in counts.items()]
+        return rows
 
     def insert_one(self, document: dict):
         doc = copy.deepcopy(document)

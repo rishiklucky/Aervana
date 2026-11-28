@@ -517,11 +517,7 @@ async def _load_user_and_env_context(
             # Generate deterministic starter plan silently (no Gemini call here) if user hasn't opened My Plan yet
             generated = await get_or_create_today_plan(
                 db=db,
-                settings=Settings(
-                    environment=settings.environment,
-                    gemini_api_key="",
-                    openaq_api_key=settings.openaq_api_key,
-                ),
+                settings=settings.model_copy(update={"gemini_api_key": ""}),
                 current_user=current_user,
                 lat=resolved_lat,
                 lon=resolved_lon,
@@ -607,7 +603,12 @@ def _get_owned_conversation(db: Database, user_id: str, conversation_id: str) ->
 
 
 def list_conversations(db: Database, user_id: str, limit: int = 25) -> List[ConversationSummaryItem]:
-    cursor = db["ai_conversations"].find({"user_id": user_id}).sort("updated_at", DESCENDING).limit(limit)
+    cursor = (
+        db["ai_conversations"]
+        .find({"user_id": user_id}, {"messages.structured": 0})
+        .sort("updated_at", DESCENDING)
+        .limit(limit)
+    )
     items: List[ConversationSummaryItem] = []
     for doc in cursor:
         msgs = doc.get("messages") or []

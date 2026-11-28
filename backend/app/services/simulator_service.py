@@ -176,7 +176,18 @@ def list_simulation_history(
 ) -> List[SimulationHistoryItem]:
     cursor = (
         db["impact_simulations"]
-        .find({"user_id": user_id})
+        .find(
+            {"user_id": user_id},
+            {
+                "id": 1,
+                "scenario_label": 1,
+                "inputs": 1,
+                "total_weekly_saved_kg": 1,
+                "total_yearly_saved_kg": 1,
+                "reduction_pct": 1,
+                "created_at": 1,
+            },
+        )
         .sort("created_at", DESCENDING)
         .limit(limit)
     )

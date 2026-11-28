@@ -95,7 +95,9 @@ _CHALLENGE_BY_ID = {c["id"]: c for c in CHALLENGE_CATALOG}
 
 
 def ensure_challenges_seeded(db: Database) -> None:
-    """Idempotently persist challenge catalog definitions without fabricating participation."""
+    """Idempotently persist challenge catalog definitions without repeated per-read writes."""
+    if db["community_challenges"].count_documents({}) >= len(CHALLENGE_CATALOG):
+        return
     for chal in CHALLENGE_CATALOG:
         db["community_challenges"].update_one(
             {"slug": chal["slug"]},
@@ -123,11 +125,17 @@ def list_challenges_for_user(db: Database, user_id: str) -> List[ChallengeItemRe
         p["challenge_id"]: p
         for p in db["challenge_participations"].find({"user_id": user_id})
     }
+    participant_counts = {
+        row["_id"]: int(row["count"])
+        for row in db["challenge_participations"].aggregate(
+            [{"$group": {"_id": "$challenge_id", "count": {"$sum": 1}}}]
+        )
+    }
 
     items: List[ChallengeItemResponse] = []
     for chal in CHALLENGE_CATALOG:
         c_id = chal["id"]
-        real_count = db["challenge_participations"].count_documents({"challenge_id": c_id})
+        real_count = participant_counts.get(c_id, 0)
         part = user_parts.get(c_id)
         prog = int(part.get("progress_count", 0)) if part else 0
         target = int(chal["target_count"])

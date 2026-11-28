@@ -3,6 +3,7 @@
 import asyncio
 import math
 from datetime import datetime, timedelta, timezone
+from time import monotonic
 from typing import Dict, List, Optional, Tuple
 
 from fastapi import status
@@ -242,6 +243,28 @@ async def search_locations(
     return results
 
 
+_ENV_L1_CACHE: Dict[Tuple[int, str], Tuple[float, dict]] = {}
+_ENV_L1_TTL_SECONDS = 120.0
+_IN_FLIGHT_LOCKS: Dict[str, asyncio.Lock] = {}
+
+
+def clear_environment_l1_cache() -> None:
+    """Clear in-memory environment L1 cache (primarily for isolated tests)."""
+    _ENV_L1_CACHE.clear()
+
+
+def _get_location_lock(location_key: str) -> asyncio.Lock:
+    if len(_IN_FLIGHT_LOCKS) > 256:
+        unlocked = [k for k, lock in _IN_FLIGHT_LOCKS.items() if not lock.locked()]
+        for k in unlocked:
+            del _IN_FLIGHT_LOCKS[k]
+    lock = _IN_FLIGHT_LOCKS.get(location_key)
+    if lock is None:
+        lock = asyncio.Lock()
+        _IN_FLIGHT_LOCKS[location_key] = lock
+    return lock
+
+
 async def get_current_environment(
     db: Optional[Database],
     settings: Settings,
@@ -254,9 +277,74 @@ async def get_current_environment(
 ) -> EnvironmentalSnapshotResponse:
     """Retrieve live or TTL-cached air quality, weather, and OpenAQ monitoring stations."""
     location_key = make_grid_key(lat, lon)
+    use_l1 = openaq_client is None and openmeteo_client is None and db is not None
+    l1_key = (id(db) if db is not None else 0, location_key)
+
+    if use_l1 and not force_refresh:
+        cached_l1 = _ENV_L1_CACHE.get(l1_key)
+        if cached_l1 and monotonic() < cached_l1[0]:
+            payload = dict(cached_l1[1])
+            payload["location_name"] = location_name
+            payload["diagnostics"] = {**payload["diagnostics"], "cache_hit": True}
+            return EnvironmentalSnapshotResponse(**payload)
+
+    lock = _get_location_lock(f"{l1_key[0]}:{location_key}") if use_l1 else None
+    if lock is not None:
+        async with lock:
+            return await _resolve_environment_locked(
+                db=db,
+                settings=settings,
+                lat=lat,
+                lon=lon,
+                location_name=location_name,
+                location_key=location_key,
+                force_refresh=force_refresh,
+                use_l1=use_l1,
+                l1_key=l1_key,
+                openaq_client=openaq_client,
+                openmeteo_client=openmeteo_client,
+            )
+
+    return await _resolve_environment_locked(
+        db=db,
+        settings=settings,
+        lat=lat,
+        lon=lon,
+        location_name=location_name,
+        location_key=location_key,
+        force_refresh=force_refresh,
+        use_l1=use_l1,
+        l1_key=l1_key,
+        openaq_client=openaq_client,
+        openmeteo_client=openmeteo_client,
+    )
+
+
+async def _resolve_environment_locked(
+    *,
+    db: Optional[Database],
+    settings: Settings,
+    lat: float,
+    lon: float,
+    location_name: str,
+    location_key: str,
+    force_refresh: bool,
+    use_l1: bool,
+    l1_key: Tuple[int, str],
+    openaq_client: OpenAQClient | None,
+    openmeteo_client: OpenMeteoClient | None,
+) -> EnvironmentalSnapshotResponse:
     now = datetime.now(timezone.utc)
 
-    # 1. Cache-first lookup
+    # 1. L1 + MongoDB Cache-first lookup
+    if use_l1 and not force_refresh:
+        cached_l1 = _ENV_L1_CACHE.get(l1_key)
+        if cached_l1 and monotonic() < cached_l1[0]:
+            payload = dict(cached_l1[1])
+            payload["location_name"] = location_name
+            payload["diagnostics"] = {**payload["diagnostics"], "cache_hit": True}
+            return EnvironmentalSnapshotResponse(**payload)
+
     cached_doc: Optional[dict] = None
     if db is not None:
         cached_doc = db["environmental_snapshots"].find_one({"location_key": location_key})
@@ -268,6 +356,8 @@ async def get_current_environment(
                 payload = dict(cached_doc["payload"])
                 payload["location_name"] = location_name
                 payload["diagnostics"]["cache_hit"] = True
+                if use_l1:
+                    _ENV_L1_CACHE[l1_key] = (monotonic() + _ENV_L1_TTL_SECONDS, payload)
                 return EnvironmentalSnapshotResponse(**payload)
 
     # 2. Concurrent live upstream calls
@@ -344,19 +434,23 @@ async def get_current_environment(
     )
 
     if db is not None:
+        serialized_payload = snapshot.model_dump(mode="json")
         cache_record = {
             "location_key": location_key,
             "fetched_at": now,
             "expires_at": expires_at,
-            "payload": snapshot.model_dump(mode="json"),
+            "payload": serialized_payload,
         }
-        existing = db["environmental_snapshots"].find_one({"location_key": location_key})
-        if existing is None:
-            db["environmental_snapshots"].insert_one(cache_record)
-        else:
-            db["environmental_snapshots"].update_one(
-                {"location_key": location_key}, {"$set": cache_record}
-            )
+        db["environmental_snapshots"].update_one(
+            {"location_key": location_key},
+            {"$set": cache_record},
+            upsert=True,
+        )
+        if use_l1:
+            if len(_ENV_L1_CACHE) >= 128:
+                oldest_key = min(_ENV_L1_CACHE, key=lambda k: _ENV_L1_CACHE[k][0])
+                _ENV_L1_CACHE.pop(oldest_key, None)
+            _ENV_L1_CACHE[l1_key] = (monotonic() + _ENV_L1_TTL_SECONDS, serialized_payload)
 
     return snapshot
 

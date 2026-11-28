@@ -9,7 +9,12 @@ from pymongo.errors import DuplicateKeyError
 
 from app.core.config import Settings
 from app.core.exceptions import AervanaException
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.security import (
+    create_access_token,
+    dummy_verify_password,
+    hash_password,
+    verify_password,
+)
 from app.models.auth import AuthResponse, LocationInfo, LoginRequest, RegisterRequest, UserPublic
 from app.services.profile_service import ensure_starter_family_and_preferences
 
@@ -70,10 +75,17 @@ def register_user(db: Database, payload: RegisterRequest, settings: Settings) ->
 
 
 def authenticate_user(db: Database, payload: LoginRequest, settings: Settings) -> AuthResponse:
-    """Verify credentials and issue a signed JWT access token."""
+    """Verify credentials with constant-work timing and issue a signed JWT access token."""
     normalized_email = payload.email.strip().lower()
     user_doc = db["users"].find_one({"email": normalized_email})
-    if user_doc is None or not verify_password(payload.password, user_doc.get("password_hash", "")):
+    if user_doc is None:
+        dummy_verify_password(payload.password)
+        raise AervanaException(
+            code="INVALID_CREDENTIALS",
+            message="Invalid email or password.",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+        )
+    if not verify_password(payload.password, user_doc.get("password_hash", "")):
         raise AervanaException(
             code="INVALID_CREDENTIALS",
             message="Invalid email or password.",
@@ -115,14 +127,13 @@ def revoke_session_token(db: Database, token_payload: dict) -> None:
 
 
 def get_user_by_id(db: Database, user_id: str) -> dict:
-    """Fetch a sanitized user document by ID."""
+    """Fetch a sanitized user document by ID without loading password_hash."""
     query_id = ObjectId(user_id) if ObjectId.is_valid(user_id) else user_id
-    doc = db["users"].find_one({"_id": query_id})
+    doc = db["users"].find_one({"_id": query_id}, {"password_hash": 0})
     if doc is None:
         raise AervanaException(
             code="USER_NOT_FOUND",
             message="User account not found.",
             status_code=status.HTTP_404_NOT_FOUND,
         )
-    doc.pop("password_hash", None)
     return doc

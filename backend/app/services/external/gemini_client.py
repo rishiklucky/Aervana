@@ -14,6 +14,7 @@ from app.core.config import Settings
 logger = logging.getLogger(__name__)
 
 _AUTH_FATAL_MARKERS = ("API_KEY_INVALID", "INVALID_ARGUMENT: API key", "UNAUTHENTICATED", "401")
+_GENAI_CLIENTS: dict[str, Any] = {}
 
 
 def _supports_thinking_level(model_name: str) -> bool:
@@ -47,11 +48,17 @@ class GeminiClient:
     def _get_client(self) -> Any:
         if self._client_override is not None:
             return self._client_override
+        cached = _GENAI_CLIENTS.get(self._api_key)
+        if cached is not None:
+            return cached
         # Google API requires timeout >= 10000ms (10s) when HttpOptions timeout is specified
-        return genai.Client(
+        client = genai.Client(
             api_key=self._api_key,
             http_options=types.HttpOptions(timeout=10000),
         )
+        if len(_GENAI_CLIENTS) < 8:
+            _GENAI_CLIENTS[self._api_key] = client
+        return client
 
     async def _invoke_model(
         self,

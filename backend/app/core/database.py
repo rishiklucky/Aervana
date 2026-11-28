@@ -61,15 +61,21 @@ class DatabaseManager:
         db["environmental_snapshots"].create_index(
             [("expires_at", ASCENDING)], expireAfterSeconds=0
         )
+        db["action_plans"].create_index([("id", ASCENDING)])
         db["action_plans"].create_index(
             [("user_id", ASCENDING), ("plan_date", DESCENDING), ("location_key", ASCENDING)],
             unique=True,
         )
+        db["impact_simulations"].create_index([("id", ASCENDING)])
         db["impact_simulations"].create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
         db["sustainability_logs"].create_index([("user_id", ASCENDING), ("date", DESCENDING)])
+        db["sustainability_logs"].create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
+        db["user_goals"].create_index([("id", ASCENDING)])
         db["user_goals"].create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
+        db["ai_conversations"].create_index([("id", ASCENDING)])
         db["ai_conversations"].create_index([("user_id", ASCENDING), ("updated_at", DESCENDING)])
         db["community_challenges"].create_index([("slug", ASCENDING)], unique=True)
+        db["challenge_participations"].create_index([("challenge_id", ASCENDING)])
         db["challenge_participations"].create_index(
             [("user_id", ASCENDING), ("challenge_id", ASCENDING)], unique=True
         )

@@ -21,6 +21,7 @@ _password_hasher = PasswordHasher(
     memory_cost=65536,
     parallelism=2,
 )
+_DUMMY_PASSWORD_HASH = _password_hasher.hash("aervana-constant-time-dummy-secret-check")
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -36,6 +37,11 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
         return _password_hasher.verify(password_hash, plain_password)
     except (VerifyMismatchError, VerificationError, InvalidHashError):
         return False
+
+
+def dummy_verify_password(plain_password: str) -> None:
+    """Perform constant-work Argon2id verification when account email does not exist."""
+    verify_password(plain_password, _DUMMY_PASSWORD_HASH)
 
 
 def create_access_token(
@@ -118,13 +124,12 @@ def get_current_user(
 ) -> dict[str, Any]:
     """Resolve authenticated user document while stripping password_hash."""
     user_id = payload["sub"]
-    doc = db["users"].find_one({"_id": _parse_object_id(user_id)})
+    doc = db["users"].find_one({"_id": _parse_object_id(user_id)}, {"password_hash": 0})
     if doc is None:
         raise AervanaException(
             code="USER_NOT_FOUND",
             message="Account no longer exists. Please register or sign in again.",
             status_code=status.HTTP_401_UNAUTHORIZED,
         )
-    doc.pop("password_hash", None)
     doc["id"] = str(doc.pop("_id"))
     return doc

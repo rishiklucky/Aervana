@@ -1,7 +1,9 @@
 """Open-Meteo async clients for Geocoding, Air Quality (CAMS), and Weather Forecast."""
 
+import asyncio
 import logging
 from datetime import datetime, timezone
+from time import monotonic
 from typing import Any, List, Optional, Tuple
 
 import httpx
@@ -57,6 +59,9 @@ def _safe_float(value: Any) -> Optional[float]:
 class OpenMeteoClient:
     """Async client wrapping Open-Meteo Geocoding, Air Quality, and Weather APIs."""
 
+    _GEOCODE_CACHE: dict[tuple[str, int], tuple[float, List[dict]]] = {}
+    _GEOCODE_TTL_SECONDS = 24 * 60 * 60
+
     def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.aq_url = settings.openmeteo_air_quality_url
         self.weather_url = settings.openmeteo_forecast_url
@@ -64,15 +69,23 @@ class OpenMeteoClient:
         self.transport = transport
 
     async def search_locations(self, query: str, limit: int = 6) -> List[dict]:
-        """Resolve city or neighborhood text via Open-Meteo Geocoding API."""
-        cleaned = query.strip()
+        """Resolve city or neighborhood text via Open-Meteo Geocoding API with 24h cache."""
+        cleaned = " ".join(query.strip().split())
         if len(cleaned) < 2:
             return []
+        bounded_limit = max(1, min(10, limit))
+        cache_key = (cleaned.lower(), bounded_limit)
+        now = monotonic()
+        if self.transport is None:
+            cached = self._GEOCODE_CACHE.get(cache_key)
+            if cached and now < cached[0]:
+                return [dict(item) for item in cached[1]]
+
         timeout = httpx.Timeout(connect=4.0, read=8.0, write=4.0, pool=4.0)
         async with httpx.AsyncClient(timeout=timeout, transport=self.transport) as client:
             resp = await client.get(
                 self.geocoding_url,
-                params={"name": cleaned, "count": max(1, min(10, limit)), "language": "en", "format": "json"},
+                params={"name": cleaned, "count": bounded_limit, "language": "en", "format": "json"},
             )
             resp.raise_for_status()
             results = resp.json().get("results") or []
@@ -97,6 +110,14 @@ class OpenMeteoClient:
                     "source": "Open-Meteo Geocoding",
                 }
             )
+        if self.transport is None and formatted:
+            if len(self._GEOCODE_CACHE) >= 256:
+                oldest_key = min(self._GEOCODE_CACHE, key=lambda k: self._GEOCODE_CACHE[k][0])
+                self._GEOCODE_CACHE.pop(oldest_key, None)
+            self._GEOCODE_CACHE[cache_key] = (
+                now + self._GEOCODE_TTL_SECONDS,
+                [dict(item) for item in formatted],
+            )
         return formatted
 
     async def _get_with_retry(
@@ -110,6 +131,7 @@ class OpenMeteoClient:
                     if resp.status_code == 429:
                         return ("rate_limited", None)
                     if resp.status_code >= 500 and attempt < retries:
+                        await asyncio.sleep(0.15 * (attempt + 1))
                         continue
                     if resp.status_code >= 400:
                         return ("upstream_error", None)
@@ -118,6 +140,7 @@ class OpenMeteoClient:
                     if attempt == retries:
                         logger.warning("Open-Meteo request failed (%s): %s", url, exc.__class__.__name__)
                         return ("upstream_error", None)
+                    await asyncio.sleep(0.15 * (attempt + 1))
         return ("upstream_error", None)
 
     async def fetch_air_quality(self, lat: float, lon: float) -> Tuple[str, Optional[dict]]:
