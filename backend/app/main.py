@@ -1,0 +1,97 @@
+"""FastAPI application entry point and factory."""
+
+import logging
+from contextlib import asynccontextmanager
+from typing import AsyncIterator
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.v1.router import api_router
+from app.core.config import Settings, get_settings
+from app.core.database import db_manager
+from app.core.exceptions import register_exception_handlers
+
+
+class SecurityHeadersMiddleware:
+    """Pure ASGI middleware applying baseline security headers across all routes."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_security_headers(message) -> None:
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                headers.extend(
+                    [
+                        (b"x-content-type-options", b"nosniff"),
+                        (b"x-frame-options", b"DENY"),
+                        (b"referrer-policy", b"strict-origin-when-cross-origin"),
+                    ]
+                )
+                message["headers"] = headers
+            await send(message)
+
+        await self.app(scope, receive, send_with_security_headers)
+
+
+def _configure_logging(level: str) -> None:
+    logging.basicConfig(
+        level=getattr(logging, level.upper(), logging.INFO),
+        format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+    )
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    settings: Settings = app.state.settings
+    db_manager.connect(settings)
+    try:
+        yield
+    finally:
+        db_manager.close()
+
+
+def create_app(settings_override: Settings | None = None) -> FastAPI:
+    """Construct and configure the FastAPI application instance."""
+    settings = settings_override or get_settings()
+    _configure_logging(settings.log_level)
+
+    app = FastAPI(
+        title=f"{settings.app_name} API",
+        description="Environmental intelligence & lifestyle assistant backend.",
+        version=settings.app_version,
+        lifespan=lifespan,
+    )
+    app.state.settings = settings
+
+    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+
+    register_exception_handlers(app)
+    app.include_router(api_router, prefix=settings.api_v1_prefix)
+
+    @app.get("/", tags=["System"], summary="Service root")
+    async def service_root() -> dict:
+        return {
+            "app": settings.app_name,
+            "tagline": "Breathe Better. Live Brighter.",
+            "health": f"{settings.api_v1_prefix}/health",
+            "docs": "/docs",
+        }
+
+    return app
+
+
+app = create_app()

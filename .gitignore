@@ -1,0 +1,43 @@
+# Environment variables (never commit real secrets)
+.env
+.env.example
+.env.local
+.env.*.local
+backend/.env
+frontend/.env
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+env/
+
+# Node / Frontend
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.local
+
+# Testing & Playwright
+playwright-report/
+test-results/
+frontend/playwright-report/
+frontend/test-results/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+
+evaluation_traceability.node_modules
+Global_Master_Prompt.txt
+project_rules.md

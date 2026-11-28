@@ -1,0 +1,306 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Assistant — Aervana</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'deep-forest-green': '#1B2A4A',
+        'emerald': '#256292',
+        'sage-green': '#8EAFCD',
+        'soft-mint': '#E8F2FF',
+        'warm-ivory': '#F3F0EA',
+        'pure-white': '#FEFCF9',
+        'charcoal': '#191B22',
+        'muted-grey': '#5C5E66',
+        'light-border': '#E5E2DC',
+        'soft-amber': '#E9AA4A',
+        'warning-orange': '#E57B43',
+        'critical-red': '#D9534F',
+        'information-blue': '#5A7B96',
+        'primary': '#1B2A4A',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#E8F2FF',
+        'on-primary-container': '#0A1A3A',
+        'secondary': '#256292',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#CEE5FF',
+        'on-secondary-container': '#001D33',
+        'tertiary': '#8EAFCD',
+        'on-tertiary': '#0A1A3A',
+        'tertiary-container': '#CBE6FF',
+        'on-tertiary-container': '#001E30',
+        'surface': '#F3F0EA',
+        'surface-container-lowest': '#FEFCF9',
+        'surface-container-low': '#EBE7DF',
+        'surface-container': '#E8F2FF',
+        'surface-container-high': '#E1DDD4',
+        'on-surface': '#191B22',
+        'on-surface-variant': '#45464E',
+        'outline': '#75777F',
+        'outline-variant': '#E5E2DC',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#410002',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'section': '48px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '56px', letterSpacing: '-1px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-md': ['36px', { lineHeight: '44px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-md-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-sm': ['18px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-lg': ['16px', { lineHeight: '24px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col lg:flex-row" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Desktop Sidebar -->
+    <aside class="hidden lg:flex lg:w-[260px] lg:shrink-0 lg:flex-col lg:justify-between bg-surface-container-lowest border-r border-outline-variant min-h-[1024px] sticky top-0 p-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col gap-xl">
+        <div class="flex items-center gap-sm px-sm">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrARXXV9Zp-mRjIcERGU8Zfej_eeWxUARUqUE27cVyQOFZuf5mXcnoP5BK8AEON6VqZHwUkEav8JWhh0EEHI7tTV6Z7CS5ZI6KJAKm1YfjdBZ2OVRWxa2pyu-1NnYCtJIzY7gQZlndAFkfvQGN4N1YM--upLzHQndAvdUXVYSlrXg70JgY4BxHJ1LcDJJKF7g0kD3O5n2l4nckEjJAAxh6OjmjTZx_1raxIGJX4iVt1TIc4uDXv4ULnP" alt="Aervana logo" class="w-8 h-8 rounded object-contain border border-outline-variant">
+          <span data-design-text-token="title-lg" class="font-headline text-title-lg text-primary">Aervana</span>
+        </div>
+        <nav aria-label="Primary" class="flex flex-col gap-xs">
+          <a href="#overview" class="flex items-center gap-md px-md py-sm rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">dashboard</span>
+            <span>Overview</span>
+          </a>
+          <a href="#air-quality" class="flex items-center gap-md px-md py-sm rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">air</span>
+            <span>Air Quality</span>
+          </a>
+          <a href="#family" class="flex items-center gap-md px-md py-sm rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">family_restroom</span>
+            <span>My Family</span>
+          </a>
+          <a href="#action-plan" class="flex items-center gap-md px-md py-sm rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">checklist</span>
+            <span>Daily Action Plan</span>
+          </a>
+          <a href="#indoor" class="flex items-center gap-md px-md py-sm rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">home_health</span>
+            <span>Indoor Air Advisor</span>
+          </a>
+          <a href="#sustainable" class="flex items-center gap-md px-md py-sm rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">eco</span>
+            <span>Sustainable Living</span>
+          </a>
+          <a href="#simulator" class="flex items-center gap-md px-md py-sm rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">calculate</span>
+            <span>Impact Simulator</span>
+          </a>
+          <a href="#community" class="flex items-center gap-md px-md py-sm rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">groups</span>
+            <span>Community</span>
+          </a>
+          <a href="#ai" class="flex items-center gap-md px-md py-sm rounded bg-primary-container text-primary font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">auto_awesome</span>
+            <span>AI Assistant</span>
+          </a>
+          <a href="#settings" class="flex items-center gap-md px-md py-sm rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">settings</span>
+            <span>Settings</span>
+          </a>
+        </nav>
+      </div>
+      <div class="bg-surface border border-outline-variant rounded-md p-md flex flex-col gap-xs">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface">Sample environmental data</span>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">AQI calculated using US EPA standard. Illustrative values.</span>
+      </div>
+    </aside>
+
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="sticky top-0 z-30 bg-surface-container-lowest/95 border-b border-outline-variant px-lg lg:px-xl py-md flex items-center justify-between gap-md">
+        <div class="flex items-center gap-md flex-wrap">
+          <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Your Personal Air Quality Assistant</h1>
+          <span class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-surface border border-outline-variant text-on-surface">
+            <span class="material-symbols-outlined text-title-md text-secondary" aria-hidden="true">location_on</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">South Delhi · Hauz Khas</span>
+          </span>
+        </div>
+        <div class="flex items-center gap-md">
+          <span data-design-text-token="mono-sm" class="hidden md:inline font-mono text-mono-sm text-on-surface-variant tabular-nums">Updated 06:05 AM</span>
+          <button type="button" aria-label="Notifications" class="relative inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface border border-outline-variant text-on-surface hover:bg-primary-container">
+            <span class="material-symbols-outlined text-title-lg">notifications</span>
+            <span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-warning-orange"></span>
+          </button>
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDMbAFNohpR4e01i1jHfIb_QV9SSnDrW2zYaFC1dpZWewvT_U0tygGoIWcX2TWtW84-XqME-uiVoC-KiLQh3RzVjbwai-pq-pDQn0gXYohXT74qepk5uibMZtT47MXCkAwmULH56BUfikDLFAa2R2wCvD8qg3_8VCeKAc9gXn8EwrevFAxOw_BZuTuGiuLtRHQqe_2joHPmfL8WkkkVts-Jq6sPjmj310SgaFkSRHQMq6Da1ePLdg" alt="Rishik profile" class="w-10 h-10 rounded-full object-cover border border-outline-variant">
+        </div>
+      </header>
+
+      <main class="flex-1 p-lg lg:p-xl max-w-[1360px] w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-xl items-start">
+        <!-- Conversation History Panel -->
+        <section class="lg:col-span-4 bg-surface-container-lowest border border-outline-variant rounded-xl p-lg flex flex-col gap-md">
+          <button type="button" class="w-full inline-flex items-center justify-center gap-sm px-lg py-sm rounded bg-primary text-on-primary hover:bg-secondary transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">add</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">New conversation</span>
+          </button>
+          <div class="flex flex-col gap-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant px-sm">Recent Conversations</span>
+            <button type="button" class="text-left p-md rounded-md bg-primary-container text-primary font-title text-title-md">Morning outdoor exercise window</button>
+            <button type="button" class="text-left p-md rounded-md hover:bg-surface text-on-surface-variant font-body text-body-md">Home ventilation during winter smog</button>
+            <button type="button" class="text-left p-md rounded-md hover:bg-surface text-on-surface-variant font-body text-body-md">Metro vs car commute emissions</button>
+          </div>
+        </section>
+
+        <!-- Chat Workspace -->
+        <section class="lg:col-span-8 bg-surface-container-lowest border border-outline-variant rounded-xl flex flex-col overflow-hidden">
+          <!-- Messages -->
+          <div id="chat-feed" class="p-xl flex flex-col gap-lg">
+            <!-- User Bubble -->
+            <div class="self-end max-w-lg bg-primary text-on-primary rounded-xl px-lg py-md">
+              <p data-design-text-token="body-md" class="font-body text-body-md">Is it a good time for outdoor exercise?</p>
+            </div>
+
+            <!-- Structured AI Response Card -->
+            <article class="bg-surface border border-outline-variant rounded-xl p-xl flex flex-col gap-md">
+              <div class="flex items-center justify-between gap-sm">
+                <div class="flex items-center gap-xs text-primary">
+                  <span class="material-symbols-outlined text-title-lg" aria-hidden="true">auto_awesome</span>
+                  <span data-design-text-token="title-md" class="font-title text-title-md">Aervana Intelligence</span>
+                </div>
+                <span class="px-sm py-xs rounded-full bg-warning-orange/15 text-on-surface font-label text-label-sm">Wait until 2:30 PM</span>
+              </div>
+
+              <div class="flex flex-col gap-xs">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-primary">Short answer</span>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface">No — postpone vigorous outdoor running or cycling until mid-afternoon (2:30 PM – 4:30 PM).</p>
+              </div>
+
+              <div class="flex flex-col gap-xs">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-primary">Current environmental context</span>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">South Delhi AQI is 138 (Unhealthy for Sensitive Groups) with PM2.5 at 50.4 µg/m³ and light 6.5 km/h winds.</p>
+              </div>
+
+              <div class="flex flex-col gap-xs">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-primary">Recommended actions</span>
+                <ul class="list-disc pl-lg font-body text-body-sm text-on-surface-variant flex flex-col gap-xs">
+                  <li>Switch morning cardio to indoor stretching or stationary cycling.</li>
+                  <li>If walking outdoors, keep intensity light and wear an N95 mask.</li>
+                </ul>
+              </div>
+
+              <div class="flex flex-col gap-xs">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-primary">Why it matters</span>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Deep breathing during aerobic exercise increases particulate intake into the lower airways.</p>
+              </div>
+
+              <footer class="pt-sm border-t border-outline-variant flex items-center justify-between gap-sm flex-wrap">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant">Source: Hauz Khas Sample Station · 06:05 AM</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Sample environmental data</span>
+              </footer>
+            </article>
+          </div>
+
+          <!-- Suggested Questions & Input Bar -->
+          <div class="p-lg bg-surface border-t border-outline-variant flex flex-col gap-md">
+            <div class="flex flex-wrap gap-sm">
+              <button type="button" onclick="document.getElementById(&#39;ai-input&#39;).value=this.textContent;" class="px-md py-xs rounded-full bg-surface-container-lowest border border-outline-variant hover:border-secondary font-label text-label-sm text-on-surface">How can I protect my family today?</button>
+              <button type="button" onclick="document.getElementById(&#39;ai-input&#39;).value=this.textContent;" class="px-md py-xs rounded-full bg-surface-container-lowest border border-outline-variant hover:border-secondary font-label text-label-sm text-on-surface">How should I ventilate my home?</button>
+              <button type="button" onclick="document.getElementById(&#39;ai-input&#39;).value=this.textContent;" class="px-md py-xs rounded-full bg-surface-container-lowest border border-outline-variant hover:border-secondary font-label text-label-sm text-on-surface">Which commute option is more sustainable?</button>
+            </div>
+            <form onsubmit="event.preventDefault(); const v=document.getElementById(&#39;ai-input&#39;).value.trim(); if(!v) return; const b=document.createElement(&#39;div&#39;); b.className=&#39;self-end max-w-lg bg-primary text-on-primary rounded-xl px-lg py-md&#39;; b.innerHTML=&#39;&lt;p class=\&#39;font-body text-body-md\&#39;&gt;&lt;/p&gt;&#39;; b.querySelector(&#39;p&#39;).textContent=v; document.getElementById(&#39;chat-feed&#39;).appendChild(b); document.getElementById(&#39;ai-input&#39;).value=&#39;&#39;;" class="flex items-center gap-sm">
+              <input id="ai-input" type="text" placeholder="Ask about air quality, family safety, or sustainable commutes..." class="flex-1 min-h-[44px] px-md py-sm rounded bg-surface-container-lowest border border-outline-variant text-body-md text-on-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus:border-secondary">
+              <button type="submit" class="min-h-[44px] px-lg py-sm rounded bg-primary text-on-primary hover:bg-secondary inline-flex items-center gap-xs">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg">Send</span>
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">send</span>
+              </button>
+            </form>
+          </div>
+        </section>
+      </main>
+
+      <!-- Mobile Bottom Navigation -->
+      <nav aria-label="Mobile Navigation" class="lg:hidden sticky bottom-0 z-30 bg-surface-container-lowest/95 border-t border-outline-variant px-sm py-xs grid grid-cols-5 items-center">
+        <a href="#overview" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-on-surface-variant">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">home</span>
+          <span class="font-label text-label-sm">Home</span>
+        </a>
+        <a href="#air-quality" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-on-surface-variant">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">air</span>
+          <span class="font-label text-label-sm">Air Quality</span>
+        </a>
+        <a href="#action-plan" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-on-surface-variant">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">checklist</span>
+          <span class="font-label text-label-sm">My Plan</span>
+        </a>
+        <a href="#ai" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-primary">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">auto_awesome</span>
+          <span class="font-label text-label-sm">AI</span>
+        </a>
+        <a href="#profile" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-on-surface-variant">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">person</span>
+          <span class="font-label text-label-sm">Profile</span>
+        </a>
+      </nav>
+    </div>
+  </div>
+
+
+</body></html>

@@ -1,0 +1,111 @@
+/** @type {import('tailwindcss').Config} */
+export default {
+  content: ['./index.html', './src/**/*.{js,jsx,ts,tsx}'],
+  theme: {
+    extend: {
+      colors: {
+        // Canonical Aervana Environmental Luxury Palette (Forest Green, Emerald, Warm Ivory & Pure White)
+        primary: '#123C32',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#E6F2ED',
+        'on-primary-container': '#0B261F',
+
+        secondary: '#1E6F56',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#D3EBE2',
+        'on-secondary-container': '#0C2E24',
+
+        tertiary: '#8AB09E',
+        'on-tertiary': '#0B261F',
+        'tertiary-container': '#DCECE4',
+        'on-tertiary-container': '#102B22',
+
+        surface: '#F7F8F4',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#EEF1EC',
+        'surface-container': '#E6F2ED',
+        'surface-container-high': '#E1E6E0',
+
+        'on-surface': '#18201D',
+        'on-surface-variant': '#47524E',
+        outline: '#727D78',
+        'outline-variant': '#E6EAE6',
+
+        // Semantic Environmental Severity Tokens (Never used decoratively)
+        'soft-mint': '#E6F2ED',
+        emerald: '#1E6F56',
+        'forest-green': '#123C32',
+        'sage-green': '#8AB09E',
+        'warm-ivory': '#F7F8F4',
+        'soft-amber': '#E9AA4A',
+        'warning-orange': '#E57B43',
+        'critical-red': '#D9534F',
+        'information-blue': '#4D7B8A',
+
+        error: '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#410002',
+      },
+      borderRadius: {
+        sm: '6px',
+        DEFAULT: '10px',
+        md: '12px',
+        lg: '16px',
+        xl: '20px',
+        full: '9999px',
+      },
+      spacing: {
+        xs: '4px',
+        sm: '8px',
+        md: '12px',
+        lg: '16px',
+        xl: '24px',
+        '2xl': '32px',
+        section: '48px',
+      },
+      fontFamily: {
+        display: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+        headline: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+        title: ['"Inter"', 'system-ui', 'sans-serif'],
+        body: ['"Inter"', 'system-ui', 'sans-serif'],
+        label: ['"Inter"', 'system-ui', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '56px', letterSpacing: '-1px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-md': ['36px', { lineHeight: '44px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-md-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-sm': ['18px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-lg': ['16px', { lineHeight: '24px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      boxShadow: {
+        subtle: '0 1px 3px rgba(18, 60, 50, 0.04)',
+        elevated: '0 8px 24px -4px rgba(18, 60, 50, 0.07)',
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+  plugins: [],
+};

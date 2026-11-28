@@ -1,0 +1,461 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Overview — Aervana</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'deep-forest-green': '#1B2A4A',
+        'emerald': '#256292',
+        'sage-green': '#8EAFCD',
+        'soft-mint': '#E8F2FF',
+        'warm-ivory': '#F3F0EA',
+        'pure-white': '#FEFCF9',
+        'charcoal': '#191B22',
+        'muted-grey': '#5C5E66',
+        'light-border': '#E5E2DC',
+        'soft-amber': '#E9AA4A',
+        'warning-orange': '#E57B43',
+        'critical-red': '#D9534F',
+        'information-blue': '#5A7B96',
+        'primary': '#1B2A4A',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#E8F2FF',
+        'on-primary-container': '#0A1A3A',
+        'secondary': '#256292',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#CEE5FF',
+        'on-secondary-container': '#001D33',
+        'tertiary': '#8EAFCD',
+        'on-tertiary': '#0A1A3A',
+        'tertiary-container': '#CBE6FF',
+        'on-tertiary-container': '#001E30',
+        'surface': '#F3F0EA',
+        'surface-container-lowest': '#FEFCF9',
+        'surface-container-low': '#EBE7DF',
+        'surface-container': '#E8F2FF',
+        'surface-container-high': '#E1DDD4',
+        'on-surface': '#191B22',
+        'on-surface-variant': '#45464E',
+        'outline': '#75777F',
+        'outline-variant': '#E5E2DC',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#410002',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'section': '48px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '56px', letterSpacing: '-1px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-md': ['36px', { lineHeight: '44px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-md-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-sm': ['18px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-lg': ['16px', { lineHeight: '24px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col lg:flex-row" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Desktop Sidebar -->
+    <aside class="hidden lg:flex lg:w-[260px] lg:shrink-0 lg:flex-col lg:justify-between bg-surface-container-lowest border-r border-outline-variant min-h-[1024px] sticky top-0 p-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col gap-xl">
+        <div class="flex items-center gap-sm px-sm">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrARXXV9Zp-mRjIcERGU8Zfej_eeWxUARUqUE27cVyQOFZuf5mXcnoP5BK8AEON6VqZHwUkEav8JWhh0EEHI7tTV6Z7CS5ZI6KJAKm1YfjdBZ2OVRWxa2pyu-1NnYCtJIzY7gQZlndAFkfvQGN4N1YM--upLzHQndAvdUXVYSlrXg70JgY4BxHJ1LcDJJKF7g0kD3O5n2l4nckEjJAAxh6OjmjTZx_1raxIGJX4iVt1TIc4uDXv4ULnP" alt="Aervana logo" class="w-8 h-8 rounded object-contain border border-outline-variant">
+          <span data-design-text-token="title-lg" class="font-headline text-title-lg text-primary">Aervana</span>
+        </div>
+        <nav aria-label="Primary" class="flex flex-col gap-xs">
+          <a href="#overview" class="flex items-center gap-md px-md py-sm rounded bg-primary-container text-primary font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">dashboard</span>
+            <span>Overview</span>
+          </a>
+          <a href="#air-quality" class="flex items-center gap-md px-md py-sm rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">air</span>
+            <span>Air Quality</span>
+          </a>
+          <a href="#family" class="flex items-center gap-md px-md py-sm rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">family_restroom</span>
+            <span>My Family</span>
+          </a>
+          <a href="#action-plan" class="flex items-center gap-md px-md py-sm rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">checklist</span>
+            <span>Daily Action Plan</span>
+          </a>
+          <a href="#indoor" class="flex items-center gap-md px-md py-sm rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">home_health</span>
+            <span>Indoor Air Advisor</span>
+          </a>
+          <a href="#sustainable" class="flex items-center gap-md px-md py-sm rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">eco</span>
+            <span>Sustainable Living</span>
+          </a>
+          <a href="#simulator" class="flex items-center gap-md px-md py-sm rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">calculate</span>
+            <span>Impact Simulator</span>
+          </a>
+          <a href="#community" class="flex items-center gap-md px-md py-sm rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">groups</span>
+            <span>Community</span>
+          </a>
+          <a href="#ai" class="flex items-center gap-md px-md py-sm rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">auto_awesome</span>
+            <span>AI Assistant</span>
+          </a>
+          <a href="#settings" class="flex items-center gap-md px-md py-sm rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">settings</span>
+            <span>Settings</span>
+          </a>
+        </nav>
+      </div>
+      <div class="bg-surface border border-outline-variant rounded-md p-md flex flex-col gap-xs">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface">Sample environmental data</span>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">AQI calculated using US EPA standard. Illustrative values.</span>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <!-- Top Header -->
+      <header class="sticky top-0 z-30 bg-surface-container-lowest/95 border-b border-outline-variant px-lg lg:px-xl py-md flex items-center justify-between gap-md">
+        <div class="flex items-center gap-md flex-wrap">
+          <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Good morning, Rishik!</h1>
+          <button type="button" onclick="document.getElementById(&#39;location-picker&#39;).classList.toggle(&#39;hidden&#39;)" class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-surface border border-outline-variant text-on-surface hover:border-secondary transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md text-secondary" aria-hidden="true">location_on</span>
+            <span id="active-location" data-design-text-token="label-md" class="font-label text-label-md">South Delhi · Hauz Khas</span>
+            <span class="material-symbols-outlined text-title-md text-on-surface-variant" aria-hidden="true">expand_more</span>
+          </button>
+        </div>
+        <div class="flex items-center gap-md">
+          <span data-design-text-token="mono-sm" class="hidden md:inline font-mono text-mono-sm text-on-surface-variant tabular-nums">Updated 06:05 AM</span>
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Notifications" class="relative inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface border border-outline-variant text-on-surface hover:bg-primary-container transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg">notifications</span>
+            <span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-warning-orange"></span>
+          </button>
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDMbAFNohpR4e01i1jHfIb_QV9SSnDrW2zYaFC1dpZWewvT_U0tygGoIWcX2TWtW84-XqME-uiVoC-KiLQh3RzVjbwai-pq-pDQn0gXYohXT74qepk5uibMZtT47MXCkAwmULH56BUfikDLFAa2R2wCvD8qg3_8VCeKAc9gXn8EwrevFAxOw_BZuTuGiuLtRHQqe_2joHPmfL8WkkkVts-Jq6sPjmj310SgaFkSRHQMq6Da1ePLdg" alt="Rishik profile" class="w-10 h-10 rounded-full object-cover border border-outline-variant">
+        </div>
+      </header>
+
+      <!-- Searchable Location Picker Popover -->
+      <div id="location-picker" class="hidden bg-surface-container-lowest border-b border-outline-variant px-lg lg:px-xl py-md">
+        <div class="max-w-md flex items-center gap-sm">
+          <input type="search" placeholder="Search city or monitoring zone..." class="w-full px-md py-sm rounded bg-surface border border-outline-variant text-body-md text-on-surface">
+          <button type="button" onclick="document.getElementById(&#39;active-location&#39;).textContent=&#39;Gurugram · DLF Phase IV&#39;; document.getElementById(&#39;location-picker&#39;).classList.add(&#39;hidden&#39;);" class="px-md py-sm rounded bg-primary text-on-primary font-label text-label-md shrink-0">Switch</button>
+        </div>
+      </div>
+
+      <main class="flex-1 p-lg lg:p-xl max-w-[1360px] w-full mx-auto flex flex-col gap-xl">
+        <!-- Hero Environmental Card -->
+        <section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-xl lg:p-2xl shadow-[0_1px_3px_rgba(18,60,50,0.04)] grid grid-cols-1 lg:grid-cols-12 gap-xl items-center">
+          <div class="lg:col-span-7 flex flex-col gap-md">
+            <div class="flex flex-wrap items-center gap-sm">
+              <span class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-warning-orange/15 text-on-surface border border-warning-orange/40">
+                <span class="material-symbols-outlined text-label-md text-warning-orange" aria-hidden="true">warning</span>
+                <span data-design-text-token="label-md" class="font-label text-label-md">Unhealthy for Sensitive Groups</span>
+              </span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Sample environmental data · Station: Hauz Khas</span>
+            </div>
+            <div class="flex items-baseline gap-lg">
+              <span data-design-text-token="display-lg" class="font-display text-display-lg-mobile lg:text-display-lg text-on-surface tabular-nums">138</span>
+              <div class="flex flex-col">
+                <span data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">US EPA AQI</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Dominant pollutant: PM2.5 (50.4 µg/m³)</span>
+              </div>
+            </div>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant max-w-prose text-pretty">
+              Morning winter inversion is trapping fine particulates near ground level. Keep indoor purifiers active and reschedule vigorous outdoor exercise for late afternoon.
+            </p>
+          </div>
+          <div class="lg:col-span-5 bg-surface border border-outline-variant rounded-lg p-lg flex flex-col gap-md">
+            <div class="flex items-center justify-between">
+              <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Quick Actions</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant">06:05 AM</span>
+            </div>
+            <div class="grid grid-cols-2 gap-sm">
+              <button type="button" class="flex items-center gap-sm p-md rounded-md bg-primary text-on-primary hover:bg-secondary transition-colors duration-state-change text-left">
+                <span class="material-symbols-outlined text-title-lg" aria-hidden="true">auto_awesome</span>
+                <span data-design-text-token="label-md" class="font-label text-label-md">Ask AI</span>
+              </button>
+              <button type="button" class="flex items-center gap-sm p-md rounded-md bg-surface-container-lowest border border-outline-variant text-on-surface hover:border-secondary transition-colors duration-state-change text-left">
+                <span class="material-symbols-outlined text-title-lg text-secondary" aria-hidden="true">air</span>
+                <span data-design-text-token="label-md" class="font-label text-label-md">Check Air Quality</span>
+              </button>
+              <button type="button" class="flex items-center gap-sm p-md rounded-md bg-surface-container-lowest border border-outline-variant text-on-surface hover:border-secondary transition-colors duration-state-change text-left">
+                <span class="material-symbols-outlined text-title-lg text-secondary" aria-hidden="true">checklist</span>
+                <span data-design-text-token="label-md" class="font-label text-label-md">Action Plan</span>
+              </button>
+              <button type="button" class="flex items-center gap-sm p-md rounded-md bg-surface-container-lowest border border-outline-variant text-on-surface hover:border-secondary transition-colors duration-state-change text-left">
+                <span class="material-symbols-outlined text-title-lg text-secondary" aria-hidden="true">directions_transit</span>
+                <span data-design-text-token="label-md" class="font-label text-label-md">Compare Travel</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Daily Environmental Summary (4 Compact Cards) -->
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-lg items-stretch">
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-lg p-lg flex flex-col justify-between gap-sm">
+            <div class="flex items-center justify-between text-on-surface-variant">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Air Quality (PM2.5)</span>
+              <span class="material-symbols-outlined text-title-lg text-warning-orange" aria-hidden="true">aq</span>
+            </div>
+            <div class="flex items-baseline gap-xs">
+              <span data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface tabular-nums">50.4</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">µg/m³</span>
+            </div>
+          </article>
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-lg p-lg flex flex-col justify-between gap-sm">
+            <div class="flex items-center justify-between text-on-surface-variant">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Temperature</span>
+              <span class="material-symbols-outlined text-title-lg text-information-blue" aria-hidden="true">thermostat</span>
+            </div>
+            <div class="flex items-baseline gap-xs">
+              <span data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface tabular-nums">14.2</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">°C</span>
+            </div>
+          </article>
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-lg p-lg flex flex-col justify-between gap-sm">
+            <div class="flex items-center justify-between text-on-surface-variant">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Humidity</span>
+              <span class="material-symbols-outlined text-title-lg text-information-blue" aria-hidden="true">water_drop</span>
+            </div>
+            <div class="flex items-baseline gap-xs">
+              <span data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface tabular-nums">68</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">%</span>
+            </div>
+          </article>
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-lg p-lg flex flex-col justify-between gap-sm">
+            <div class="flex items-center justify-between text-on-surface-variant">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Wind Speed</span>
+              <span class="material-symbols-outlined text-title-lg text-secondary" aria-hidden="true">air</span>
+            </div>
+            <div class="flex items-baseline gap-xs">
+              <span data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface tabular-nums">6.5</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">km/h NW</span>
+            </div>
+          </article>
+        </section>
+
+        <!-- Main Grid: Timeline + AI Insight + Family + Weekly Chart & Sustainability -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-xl items-start">
+          <!-- Today's Personalized Action Plan Timeline -->
+          <section class="lg:col-span-7 bg-surface-container-lowest border border-outline-variant rounded-xl p-xl flex flex-col gap-lg">
+            <div class="flex items-center justify-between gap-md">
+              <div>
+                <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Today&#39;s Personalized Action Plan</h2>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">2 of 4 actions completed</p>
+              </div>
+              <a href="#action-plan" data-design-text-token="label-md" class="font-label text-label-md text-secondary hover:text-primary">View full plan</a>
+            </div>
+            <div class="flex flex-col gap-md">
+              <div class="p-md rounded-lg bg-surface border border-outline-variant flex items-start justify-between gap-md">
+                <div class="flex items-start gap-md">
+                  <input type="checkbox" checked aria-label="Complete morning purifier check" class="mt-1 rounded text-secondary focus:ring-secondary">
+                  <div class="flex flex-col gap-xs">
+                    <div class="flex items-center gap-sm flex-wrap">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">Morning</span>
+                      <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Run bedroom HEPA purifiers</span>
+                      <span class="px-sm py-xs rounded-full bg-warning-orange/15 text-on-surface font-label text-label-sm">High Priority</span>
+                    </div>
+                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Keeps indoor PM2.5 low while morning inversion peaks.</p>
+                  </div>
+                </div>
+              </div>
+              <div class="p-md rounded-lg bg-surface border border-outline-variant flex items-start justify-between gap-md">
+                <div class="flex items-start gap-md">
+                  <input type="checkbox" aria-label="Complete afternoon ventilation" class="mt-1 rounded text-primary focus:ring-secondary">
+                  <div class="flex flex-col gap-xs">
+                    <div class="flex items-center gap-sm flex-wrap">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">Afternoon</span>
+                      <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Cross-ventilate living room (20 min)</span>
+                      <span class="px-sm py-xs rounded-full bg-soft-amber/20 text-on-surface font-label text-label-sm">Recommended</span>
+                    </div>
+                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Forecast wind dispersion improves between 2:00 PM and 4:00 PM.</p>
+                  </div>
+                </div>
+              </div>
+              <div class="p-md rounded-lg bg-surface border border-outline-variant flex items-start justify-between gap-md">
+                <div class="flex items-start gap-md">
+                  <input type="checkbox" aria-label="Complete evening commute choice" class="mt-1 rounded text-primary focus:ring-secondary">
+                  <div class="flex flex-col gap-xs">
+                    <div class="flex items-center gap-sm flex-wrap">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">Evening</span>
+                      <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Use kitchen exhaust hood during dinner</span>
+                    </div>
+                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Prevents indoor cooking particulates from accumulating overnight.</p>
+                  </div>
+                </div>
+              </div>
+              <div class="p-md rounded-lg bg-surface border border-outline-variant flex items-start justify-between gap-md">
+                <div class="flex items-start gap-md">
+                  <input type="checkbox" checked aria-label="Complete night seal check" class="mt-1 rounded text-primary focus:ring-secondary">
+                  <div class="flex flex-col gap-xs">
+                    <div class="flex items-center gap-sm flex-wrap">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">Night</span>
+                      <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Switch purifier to quiet sleep mode</span>
+                    </div>
+                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Maintains steady air exchange overnight.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Right Column: AI Insight + Family Protection + Sustainability Progress -->
+          <div class="lg:col-span-5 flex flex-col gap-xl">
+            <!-- AI Insight Card -->
+            <article class="bg-primary-container/50 border border-sage-green rounded-xl p-xl flex flex-col gap-sm">
+              <div class="flex items-center gap-sm text-primary">
+                <span class="material-symbols-outlined text-title-lg" aria-hidden="true">auto_awesome</span>
+                <span data-design-text-token="title-md" class="font-title text-title-md">AI Environmental Insight</span>
+              </div>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface text-pretty">
+                &#34;Outdoor pollution is elevated today. Consider moving strenuous outdoor activities to 3:00 PM when local measurements indicate improved dispersion.&#34;
+              </p>
+            </article>
+
+            <!-- Family Protection -->
+            <article class="bg-surface-container-lowest border border-outline-variant rounded-xl p-xl flex flex-col gap-md">
+              <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Family Protection</h2>
+              <div class="flex flex-col gap-sm">
+                <div class="p-md rounded-md bg-surface border border-outline-variant flex items-center justify-between gap-md">
+                  <div class="flex flex-col">
+                    <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Children (Ages 6–10)</span>
+                    <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Prefer indoor play until 2:00 PM</span>
+                  </div>
+                  <span class="px-sm py-xs rounded-full bg-warning-orange/15 text-on-surface font-label text-label-sm">Precaution</span>
+                </div>
+                <div class="p-md rounded-md bg-surface border border-outline-variant flex items-center justify-between gap-md">
+                  <div class="flex flex-col">
+                    <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Older Adults (65+)</span>
+                    <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Avoid brisk morning walks near arterial roads</span>
+                  </div>
+                  <span class="px-sm py-xs rounded-full bg-warning-orange/15 text-on-surface font-label text-label-sm">Precaution</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- Sustainability Progress & Weekly Overview -->
+            <article class="bg-surface-container-lowest border border-outline-variant rounded-xl p-xl flex flex-col gap-md">
+              <div class="flex items-center justify-between">
+                <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Weekly Overview &amp; Impact</h2>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Sample 7-day trend</span>
+              </div>
+              <!-- Clean SVG Bar Chart for Weekly AQI -->
+              <div class="flex items-end justify-between gap-sm h-24 pt-sm">
+                <div class="flex-1 flex flex-col items-center gap-xs"><div class="w-full rounded-t bg-soft-amber h-12"></div><span class="font-label text-label-sm text-on-surface-variant">M</span></div>
+                <div class="flex-1 flex flex-col items-center gap-xs"><div class="w-full rounded-t bg-soft-amber h-14"></div><span class="font-label text-label-sm text-on-surface-variant">T</span></div>
+                <div class="flex-1 flex flex-col items-center gap-xs"><div class="w-full rounded-t bg-warning-orange h-16"></div><span class="font-label text-label-sm text-on-surface-variant">W</span></div>
+                <div class="flex-1 flex flex-col items-center gap-xs"><div class="w-full rounded-t bg-secondary h-8"></div><span class="font-label text-label-sm text-on-surface-variant">T</span></div>
+                <div class="flex-1 flex flex-col items-center gap-xs"><div class="w-full rounded-t bg-soft-amber h-11"></div><span class="font-label text-label-sm text-on-surface-variant">F</span></div>
+                <div class="flex-1 flex flex-col items-center gap-xs"><div class="w-full rounded-t bg-warning-orange h-16"></div><span class="font-label text-label-sm text-on-surface-variant">S</span></div>
+                <div class="flex-1 flex flex-col items-center gap-xs"><div class="w-full rounded-t bg-warning-orange h-14"></div><span class="font-label text-label-sm text-on-surface-variant">S</span></div>
+              </div>
+              <div class="grid grid-cols-3 gap-sm pt-md border-t border-outline-variant">
+                <div class="flex flex-col">
+                  <span data-design-text-token="title-md" class="font-headline text-title-md text-primary tabular-nums">14</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Actions done</span>
+                </div>
+                <div class="flex flex-col">
+                  <span data-design-text-token="title-md" class="font-headline text-title-md text-secondary tabular-nums">8.4 kg</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Est. CO₂ avoided</span>
+                </div>
+                <div class="flex flex-col">
+                  <span data-design-text-token="title-md" class="font-headline text-title-md text-on-surface tabular-nums">80%</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Weekly goal</span>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </main>
+
+      <!-- Mobile Bottom Navigation -->
+      <nav aria-label="Mobile Navigation" class="lg:hidden sticky bottom-0 z-30 bg-surface-container-lowest/95 border-t border-outline-variant px-sm py-xs grid grid-cols-5 items-center">
+        <a href="#overview" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-primary">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">home</span>
+          <span class="font-label text-label-sm">Home</span>
+        </a>
+        <a href="#air-quality" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-on-surface-variant">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">air</span>
+          <span class="font-label text-label-sm">Air Quality</span>
+        </a>
+        <a href="#action-plan" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-on-surface-variant">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">checklist</span>
+          <span class="font-label text-label-sm">My Plan</span>
+        </a>
+        <a href="#ai" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-on-surface-variant">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">auto_awesome</span>
+          <span class="font-label text-label-sm">AI</span>
+        </a>
+        <a href="#profile" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-on-surface-variant">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">person</span>
+          <span class="font-label text-label-sm">Profile</span>
+        </a>
+      </nav>
+    </div>
+  </div>
+
+
+</body></html>
