@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as actionPlanApi from '../api/actionPlanApi';
+import * as aiApi from '../api/aiApi';
 import * as authApi from '../api/authApi';
 import { fetchBootstrapMeta, fetchHealth, setAuthToken } from '../api/client';
 import * as envApi from '../api/environmentApi';
@@ -29,6 +30,16 @@ vi.mock('../api/client', async () => {
     }),
   };
 });
+
+vi.mock('../api/aiApi', () => ({
+  fetchAiSuggestions: vi.fn(),
+  fetchConversations: vi.fn(),
+  createConversation: vi.fn(),
+  fetchConversationDetail: vi.fn(),
+  renameConversation: vi.fn(),
+  deleteConversation: vi.fn(),
+  sendAiChatMessage: vi.fn(),
+}));
 
 vi.mock('../api/actionPlanApi', () => ({
   fetchTodayActionPlan: vi.fn(),
@@ -413,6 +424,17 @@ beforeEach(() => {
     explanation: 'Tailored guidance explaining calm inversion dispersion in South Delhi.',
     practical_alternatives: ['Walk indoors cleanly for 20 minutes.'],
   });
+  aiApi.fetchAiSuggestions.mockResolvedValue({
+    location_name: 'South Delhi · Hauz Khas',
+    data_quality: 'live',
+    context_summary: ['Location: South Delhi · Hauz Khas', 'AQI: 146 (Unhealthy for Sensitive Groups)'],
+    suggested_questions: [
+      'How is air quality in my location?',
+      'What should my family do today?',
+      'Should I plan outdoor exercise?',
+    ],
+  });
+  aiApi.fetchConversations.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -616,6 +638,91 @@ describe('Phase 2 & 3 Auth, Environmental Telemetry, Charts & Leaflet Map', () =
         'act_1',
         'completed'
       );
+    });
+  });
+
+  it('renders AI Assistant, sends grounded prompt, handles follow-ups, errors, and conversation management', async () => {
+    setAuthToken('jwt-abc');
+    authApi.fetchCurrentSession.mockResolvedValue(MOCK_BUNDLE);
+
+    const convCreated = {
+      id: 'conv_test_1',
+      user_id: 'user-1',
+      title: 'How is air quality in my location?',
+      location_name: 'South Delhi · Hauz Khas',
+      messages: [
+        {
+          id: 'm1',
+          role: 'user',
+          content: 'How is air quality in my location?',
+          created_at: '2026-11-28T18:00:00Z',
+        },
+        {
+          id: 'm2',
+          role: 'assistant',
+          content: 'South Delhi AQI is 146 (Unhealthy for Sensitive Groups).',
+          ai_provider_status: 'gemini_validated',
+          ai_model: 'gemini-4-hydrogen',
+          created_at: '2026-11-28T18:00:02Z',
+          structured: {
+            badge: 'AQI 146 · Unhealthy for Sensitive Groups',
+            badge_tone: 'sensitive',
+            short_answer: 'South Delhi AQI is 146 (Unhealthy for Sensitive Groups).',
+            environmental_context: 'Measured US EPA AQI 146, PM2.5 53.6 µg/m³.',
+            recommended_actions: ['Time outdoor exercise indoors or post-afternoon mixing.'],
+            why_it_matters: 'PM2.5 stays suspended under light 5.2 km/h winds.',
+            follow_up_suggestions: ['Should I plan outdoor exercise?'],
+            source_attribution: 'OpenAQ v3 · Live telemetry (12m ago)',
+            wellness_disclaimer: 'Environmental lifestyle guidance only; not medical advice.',
+          },
+        },
+      ],
+      suggested_questions: ['What should my family do today?'],
+      context_summary: ['Location: South Delhi · Hauz Khas', 'AQI: 146'],
+      created_at: '2026-11-28T18:00:00Z',
+      updated_at: '2026-11-28T18:00:02Z',
+    };
+
+    aiApi.sendAiChatMessage.mockResolvedValueOnce({
+      conversation: convCreated,
+      assistant_message: convCreated.messages[1],
+      suggested_questions: ['What should my family do today?'],
+    });
+    aiApi.renameConversation.mockResolvedValue({ ...convCreated, title: 'Renamed Delhi Chat' });
+    aiApi.deleteConversation.mockResolvedValue(undefined);
+
+    await renderApp('/ai-assistant');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Your Personal Air Quality Assistant' }, { timeout: 4000 })
+    ).toBeInTheDocument();
+
+    // Click suggested prompt chip
+    fireEvent.click(await screen.findByRole('button', { name: 'How is air quality in my location?' }));
+    expect(
+      await screen.findByText('Measured US EPA AQI 146, PM2.5 53.6 µg/m³.')
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Gemini · gemini-4-hydrogen/i)).toBeInTheDocument();
+
+    // Test API failure error notice and input recovery
+    aiApi.sendAiChatMessage.mockRejectedValueOnce({ message: 'AI quota temporarily saturated.' });
+    const chatInput = screen.getByLabelText(/Ask about air quality/i);
+    fireEvent.change(chatInput, { target: { value: 'Should I plan outdoor exercise?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('AI quota temporarily saturated.');
+    expect(chatInput).toHaveValue('Should I plan outdoor exercise?');
+
+    // Rename and delete conversation
+    fireEvent.click(screen.getByRole('button', { name: /Rename How is air quality/i }));
+    const renameBox = screen.getByLabelText('Rename conversation title');
+    fireEvent.change(renameBox, { target: { value: 'Renamed Delhi Chat' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save title' }));
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Renamed Delhi Chat' })
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Renamed Delhi Chat' }));
+    await waitFor(() => {
+      expect(aiApi.deleteConversation).toHaveBeenCalledWith('conv_test_1');
     });
   });
 });

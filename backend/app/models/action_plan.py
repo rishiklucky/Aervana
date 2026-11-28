@@ -67,7 +67,9 @@ class RecommendationItem(BaseModel):
     status: ActionStatus = "pending"
     completed_at: Optional[datetime] = None
     ai_enhanced: bool = False
+    ai_model: Optional[str] = None
     ai_explanation: Optional[str] = None
+    practical_alternatives: List[str] = Field(default_factory=list)
 
 
 class CompletionSummary(BaseModel):
@@ -86,6 +88,7 @@ class ActionPlanResponse(BaseModel):
     location_name: str
     plan_summary: str
     ai_provider_status: Literal["gemini_validated", "fallback_deterministic"]
+    ai_model: Optional[str] = None
     data_freshness: DataFreshnessInfo
     supporting_environmental_info: SupportingEnvironmentInfo
     context_highlights: List[str] = Field(default_factory=list)
@@ -115,6 +118,7 @@ class ActionExplanationResponse(BaseModel):
     action_id: str
     rule_id: str
     ai_provider_status: Literal["gemini_validated", "fallback_deterministic"]
+    ai_model: Optional[str] = None
     explanation: str
     practical_alternatives: List[str] = Field(default_factory=list)
 

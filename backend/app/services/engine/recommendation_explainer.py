@@ -38,13 +38,15 @@ _UNSAFE_HIGH_AQI_PATTERNS = (
     r"\bvigorous\s+outdoor\b",
 )
 
-_INVENTED_NUMBER_PATTERN = re.compile(r"\b(?:aqi|pm2\.5|pm10)\s*(?:of|is|around|=|:)?\s*(\d{1,3})\b", re.IGNORECASE)
+_INVENTED_NUMBER_PATTERN = re.compile(
+    r"\b(?:aqi|pm2\.5|pm10)\s+(?:of|is|was|around|=|:)\s*(\d{1,3})\b", re.IGNORECASE
+)
 
 
 class _SingleActionExplanationSchema(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    explanation: str = Field(..., min_length=20, max_length=600)
+    explanation: str = Field(..., min_length=20, max_length=1200)
     practical_alternatives: List[str] = Field(..., min_length=1, max_length=4)
 
 
@@ -144,6 +146,7 @@ async def enrich_plan_with_gemini(
 
     if accepted_any:
         updated.ai_provider_status = "gemini_validated"
+        updated.ai_model = client.last_used_model
 
     return updated
 
@@ -227,7 +230,7 @@ async def explain_recommendation(
         system_instruction=SYSTEM_INSTRUCTION,
         user_prompt=prompt,
         response_schema=_SingleActionExplanationSchema,
-        max_output_tokens=600,
+        max_output_tokens=900,
     )
     if (
         isinstance(parsed, _SingleActionExplanationSchema)
@@ -239,6 +242,7 @@ async def explain_recommendation(
                 action_id=item.id,
                 rule_id=item.rule_id,
                 ai_provider_status="gemini_validated",
+                ai_model=client.last_used_model,
                 explanation=parsed.explanation,
                 practical_alternatives=parsed.practical_alternatives,
             ),

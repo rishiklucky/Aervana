@@ -144,7 +144,7 @@ async def get_or_create_today_plan(
         return _serialize_plan_doc(existing_doc)
 
     # Preserve completed/skipped rule statuses when refreshing today's plan
-    preserved_statuses: Dict[str, tuple[ActionStatus, Optional[datetime], Optional[str]]] = {}
+    preserved_statuses: Dict[str, tuple[ActionStatus, Optional[datetime], Optional[str], List[str], Optional[str]]] = {}
     if existing_doc is not None:
         for old_item in existing_doc.get("recommendations", []):
             if old_item.get("rule_id"):
@@ -152,6 +152,8 @@ async def get_or_create_today_plan(
                     old_item.get("status", "pending"),
                     old_item.get("completed_at"),
                     old_item.get("ai_explanation"),
+                    list(old_item.get("practical_alternatives") or []),
+                    old_item.get("ai_model"),
                 )
 
     loc_obj = LocationInfo(
@@ -203,11 +205,15 @@ async def get_or_create_today_plan(
     if preserved_statuses:
         for item in plan.recommendations:
             if item.rule_id in preserved_statuses:
-                prev_status, prev_completed_at, prev_expl = preserved_statuses[item.rule_id]
+                prev_status, prev_completed_at, prev_expl, prev_alts, prev_model = preserved_statuses[item.rule_id]
                 item.status = prev_status
                 item.completed_at = prev_completed_at
                 if item.ai_explanation is None and prev_expl is not None:
                     item.ai_explanation = prev_expl
+                if not item.practical_alternatives and prev_alts:
+                    item.practical_alternatives = prev_alts
+                if item.ai_model is None and prev_model is not None:
+                    item.ai_model = prev_model
         plan.completion_summary = compute_completion_summary(plan.recommendations)
 
     if existing_doc is not None and existing_doc.get("id"):
@@ -346,8 +352,10 @@ async def generate_action_explanation(
     )
 
     target.ai_explanation = explanation_resp.explanation
+    target.practical_alternatives = list(explanation_resp.practical_alternatives or [])
     if explanation_resp.ai_provider_status == "gemini_validated":
         target.ai_enhanced = True
+        target.ai_model = explanation_resp.ai_model
 
     now = datetime.now(timezone.utc)
     db["action_plans"].update_one(

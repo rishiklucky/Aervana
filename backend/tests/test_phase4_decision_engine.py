@@ -585,6 +585,104 @@ def test_gemini_blocks_invented_aqi_when_data_missing() -> None:
     assert "AQI of 32" not in explanation_resp.explanation
 
 
+def test_gemini_model_fallback_chain_order_and_aliases() -> None:
+    default_settings = Settings(environment="test")
+    assert default_settings.gemini_model_chain == [
+        "gemini-4-hydrogen",
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemini-3-flash-preview",
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+    ]
+
+    display_named = Settings(
+        environment="test",
+        gemini_model="Gemini 4 Hydrogen",
+        gemini_fallback_models="Gemini 3.8 Flash, Gemini 3.6 Flash, Gemini 3.5 Flash Lite, Gemini 3.1 Flash Lite, Gemini 3 Flash, Gemini 2.5 Flash, Gemini 2.5 Flash Lite",
+    )
+    assert display_named.gemini_model_chain == default_settings.gemini_model_chain
+
+
+def test_gemini_client_failover_across_models_and_full_exhaustion() -> None:
+    fx = SCENARIO_FIXTURES["2_wfh_user"]
+    plan, user_ctx, env_ctx = generate_action_plan(
+        user=_base_user(),
+        family_profile=fx["family"],
+        preferences=_base_prefs(),
+        snapshot=_make_snapshot(**fx["snapshot_kwargs"]),
+    )
+
+    attempted_in_order: list[str] = []
+
+    class PartialFailoverModels:
+        def generate_content(self, *, model, contents, config):
+            attempted_in_order.append(model)
+            if model == "gemini-4-hydrogen":
+                raise RuntimeError("429 RESOURCE_EXHAUSTED: quota exceeded")
+            if model == "gemini-3.8-flash":
+                raise RuntimeError("404 NOT_FOUND: model unavailable")
+            if model == "gemini-3.6-flash":
+                return SimpleNamespace(
+                    text=GeminiPlanEnrichmentSchema(
+                        plan_summary="WFH fresh-air optimization schedule delivered via fallback tier.",
+                        recommendations=[],
+                    ).model_dump_json()
+                )
+            raise AssertionError(f"Should not have reached later fallback {model}")
+
+    failover_settings = Settings(environment="test", gemini_api_key="test-key")
+    client_failover = GeminiClient(
+        failover_settings,
+        client_override=SimpleNamespace(models=PartialFailoverModels()),
+    )
+    enriched = asyncio.run(
+        enrich_plan_with_gemini(
+            plan=plan,
+            user_ctx=user_ctx,
+            env_ctx=env_ctx,
+            settings=failover_settings,
+            gemini_client=client_failover,
+        )
+    )
+    assert attempted_in_order == [
+        "gemini-4-hydrogen",
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+    ]
+    assert client_failover.last_used_model == "gemini-3.6-flash"
+    assert enriched.ai_provider_status == "gemini_validated"
+    assert enriched.ai_model == "gemini-3.6-flash"
+
+    # Full exhaustion across all 8 models cleanly degrades to deterministic engine
+    exhausted_attempts: list[str] = []
+
+    class AllRateLimitedModels:
+        def generate_content(self, *, model, contents, config):
+            exhausted_attempts.append(model)
+            raise RuntimeError("429 RESOURCE_EXHAUSTED")
+
+    client_exhausted = GeminiClient(
+        failover_settings,
+        client_override=SimpleNamespace(models=AllRateLimitedModels()),
+    )
+    fallback_plan = asyncio.run(
+        enrich_plan_with_gemini(
+            plan=plan,
+            user_ctx=user_ctx,
+            env_ctx=env_ctx,
+            settings=failover_settings,
+            gemini_client=client_exhausted,
+        )
+    )
+    assert exhausted_attempts == failover_settings.gemini_model_chain
+    assert len(exhausted_attempts) == 8
+    assert client_exhausted.last_used_model is None
+    assert fallback_plan.ai_provider_status == "fallback_deterministic"
+
+
 def test_action_plan_api_lifecycle_persistence_and_user_isolation(client) -> None:
     # Register two users for strict isolation verification
     reg_a = client.post(

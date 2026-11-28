@@ -55,6 +55,7 @@ export default function DailyActionPlanPage() {
   const [updatingId, setUpdatingId] = useState(null);
   const [explainingId, setExplainingId] = useState(null);
   const [explanationsById, setExplanationsById] = useState({});
+  const [explainErrorsById, setExplainErrorsById] = useState({});
 
   const loadPlanAndHistory = useCallback(async () => {
     setLoading(true);
@@ -124,12 +125,37 @@ export default function DailyActionPlanPage() {
   const handleExplain = async (actionId) => {
     if (!plan?.id) return;
     setExplainingId(actionId);
+    setExplainErrorsById((prev) => {
+      const next = { ...prev };
+      delete next[actionId];
+      return next;
+    });
     setError(null);
     try {
       const resp = await explainPlanAction(plan.id, actionId);
       setExplanationsById((prev) => ({ ...prev, [actionId]: resp }));
+      setPlan((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          recommendations: (prev.recommendations || []).map((rec) =>
+            rec.id === actionId
+              ? {
+                  ...rec,
+                  ai_explanation: resp.explanation,
+                  practical_alternatives: resp.practical_alternatives || [],
+                  ai_model: resp.ai_model || rec.ai_model || null,
+                  ai_enhanced:
+                    resp.ai_provider_status === 'gemini_validated' ? true : rec.ai_enhanced,
+                }
+              : rec
+          ),
+        };
+      });
     } catch (err) {
-      setError(err?.message || 'Could not generate a personalized explanation.');
+      const msg = err?.message || 'Could not generate a personalized explanation.';
+      setExplainErrorsById((prev) => ({ ...prev, [actionId]: msg }));
+      setError(msg);
     } finally {
       setExplainingId(null);
     }
@@ -197,7 +223,7 @@ export default function DailyActionPlanPage() {
               <span className="inline-flex items-center gap-xs rounded-full bg-surface-container-low px-sm py-xs font-label text-label-sm text-primary">
                 <Sparkles className="w-3.5 h-3.5 text-secondary shrink-0" aria-hidden="true" />
                 {plan?.ai_provider_status === 'gemini_validated'
-                  ? 'Gemini Personalized & Guardrailed'
+                  ? `Gemini Personalized${plan?.ai_model ? ` (${plan.ai_model})` : ''}`
                   : 'Deterministic Context Engine'}
               </span>
               {envInfo?.aqi_value != null && (
@@ -364,6 +390,7 @@ export default function DailyActionPlanPage() {
               updatingId={updatingId}
               explainingId={explainingId}
               explanationData={explanationsById[item.id]}
+              explainError={explainErrorsById[item.id]}
               onStatusChange={handleStatusChange}
               onExplain={handleExplain}
             />

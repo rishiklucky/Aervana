@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.api.v1 import action_plan, auth, environment, health, locations, profile
+from app.api.v1 import action_plan, ai, auth, environment, health, locations, profile
 
 api_router = APIRouter()
 api_router.include_router(health.router)
@@ -11,3 +11,4 @@ api_router.include_router(profile.router)
 api_router.include_router(locations.router)
 api_router.include_router(environment.router)
 api_router.include_router(action_plan.router)
+api_router.include_router(ai.router)

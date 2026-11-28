@@ -7,6 +7,49 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+DEFAULT_GEMINI_FALLBACK_MODELS: List[str] = [
+    "gemini-4-hydrogen",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3-flash-preview",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+]
+
+GEMINI_MODEL_ALIASES: dict[str, str] = {
+    "gemini 4 hydrogen": "gemini-4-hydrogen",
+    "gemini-4-hydrogen": "gemini-4-hydrogen",
+    "gemini 3.8 flash": "gemini-3.8-flash",
+    "gemini-3.8-flash": "gemini-3.8-flash",
+    "gemini 3.6 flash": "gemini-3.6-flash",
+    "gemini-3.6-flash": "gemini-3.6-flash",
+    "gemini 3.5 flash lite": "gemini-3.5-flash-lite",
+    "gemini 3.5 flash-lite": "gemini-3.5-flash-lite",
+    "gemini-3.5-flash-lite": "gemini-3.5-flash-lite",
+    "gemini 3.1 flash lite": "gemini-3.1-flash-lite",
+    "gemini 3.1 flash-lite": "gemini-3.1-flash-lite",
+    "gemini-3.1-flash-lite": "gemini-3.1-flash-lite",
+    "gemini 3 flash": "gemini-3-flash-preview",
+    "gemini-3-flash": "gemini-3-flash-preview",
+    "gemini-3-flash-preview": "gemini-3-flash-preview",
+    "gemini 2.5 flash": "gemini-2.5-flash",
+    "gemini-2.5-flash": "gemini-2.5-flash",
+    "gemini 2.5 flash lite": "gemini-2.5-flash-lite",
+    "gemini 2.5 flash-lite": "gemini-2.5-flash-lite",
+    "gemini-2.5-flash-lite": "gemini-2.5-flash-lite",
+}
+
+
+def normalize_gemini_model_name(name: str) -> str:
+    """Resolve display names or IDs cleanly to canonical Google Gemini API model codes."""
+    cleaned = name.strip()
+    if not cleaned:
+        return ""
+    return GEMINI_MODEL_ALIASES.get(cleaned.lower(), cleaned)
+
+
 class Settings(BaseSettings):
     """Typed application configuration validated via Pydantic v2."""
 
@@ -50,7 +93,8 @@ class Settings(BaseSettings):
         return cleaned
 
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-4-hydrogen"
+    gemini_fallback_models: str = ",".join(DEFAULT_GEMINI_FALLBACK_MODELS)
 
     env_cache_ttl_minutes: int = 20
     rate_limit_auth_per_minute: int = 20
@@ -65,6 +109,21 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> List[str]:
         """Parse comma-separated CORS origins cleanly without wildcards."""
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def gemini_model_chain(self) -> List[str]:
+        """Return ordered, deduplicated Gemini primary + fallback API model IDs."""
+        candidates: List[str] = []
+        primary = normalize_gemini_model_name(self.gemini_model)
+        if primary:
+            candidates.append(primary)
+        for raw in self.gemini_fallback_models.split(","):
+            model_id = normalize_gemini_model_name(raw)
+            if model_id and model_id not in candidates:
+                candidates.append(model_id)
+        if not candidates:
+            return list(DEFAULT_GEMINI_FALLBACK_MODELS)
+        return candidates
 
 
 @lru_cache

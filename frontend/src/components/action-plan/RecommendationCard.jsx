@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -6,6 +6,7 @@ import {
   Clock,
   Info,
   Leaf,
+  Loader2,
   SkipForward,
   Sparkles,
 } from 'lucide-react';
@@ -40,6 +41,7 @@ export function RecommendationCard({
   updatingId,
   explainingId,
   explanationData,
+  explainError,
   onStatusChange,
   onExplain,
 }) {
@@ -53,7 +55,17 @@ export function RecommendationCard({
   const envInfo = item.supporting_environmental_info || {};
   const freshness = item.data_freshness || {};
   const resolvedExplanation = explanationData?.explanation || item.ai_explanation;
-  const alternatives = explanationData?.practical_alternatives || [];
+  const alternatives =
+    explanationData?.practical_alternatives?.length
+      ? explanationData.practical_alternatives
+      : item.practical_alternatives || [];
+  const explanationModel = explanationData?.ai_model || item.ai_model;
+
+  useEffect(() => {
+    if (explanationData?.explanation || explainError) {
+      setExpanded(true);
+    }
+  }, [explanationData?.explanation, explainError]);
 
   return (
     <Card
@@ -234,9 +246,34 @@ export function RecommendationCard({
             </div>
           </div>
 
-          {resolvedExplanation && (
+          {isExplaining && (
+            <div className="flex items-center gap-sm rounded-md border border-outline-variant bg-surface-container-lowest p-md text-secondary">
+              <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
+              <span className="font-body text-body-sm">
+                Generating personalized explanation & practical alternatives...
+              </span>
+            </div>
+          )}
+
+          {explainError && !isExplaining && (
+            <div
+              role="alert"
+              className="rounded-md border border-warning-orange/50 bg-surface-container-lowest p-md font-body text-body-sm text-on-surface"
+            >
+              {explainError}
+            </div>
+          )}
+
+          {resolvedExplanation && !isExplaining && (
             <div className="space-y-sm rounded-md border border-tertiary/50 bg-surface-container-lowest p-md">
-              <p className="font-title text-title-md text-primary">Personalized Explanation</p>
+              <div className="flex flex-wrap items-center justify-between gap-xs">
+                <p className="font-title text-title-md text-primary">Personalized Explanation</p>
+                {explanationModel && (
+                  <span className="rounded-full bg-primary-container px-sm py-0.5 font-label text-label-sm text-on-primary-container">
+                    {explanationModel}
+                  </span>
+                )}
+              </div>
               <p className="text-on-surface-variant break-words">{resolvedExplanation}</p>
               {alternatives.length > 0 && (
                 <div>

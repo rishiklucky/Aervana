@@ -102,6 +102,13 @@ class InMemoryCollection:
             modified = 1
         return SimpleNamespace(matched_count=matched, modified_count=modified)
 
+    def delete_one(self, query: dict) -> SimpleNamespace:
+        for idx, doc in enumerate(self._docs):
+            if self._matches(doc, query):
+                del self._docs[idx]
+                return SimpleNamespace(deleted_count=1)
+        return SimpleNamespace(deleted_count=0)
+
 
 class InMemoryDatabase:
     """Minimal PyMongo Database double for isolated integration tests."""
@@ -125,6 +132,8 @@ def test_settings() -> Settings:
     return Settings(
         environment="test",
         mongodb_uri="",
+        openaq_api_key="",
+        gemini_api_key="",
         jwt_secret_key="test-secret-key-at-least-32-bytes-long-1234",
         jwt_expire_minutes=30,
         cors_origins="http://localhost:5173",

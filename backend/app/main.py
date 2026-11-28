@@ -69,6 +69,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
+    if settings_override is not None:
+        app.dependency_overrides[get_settings] = lambda: settings
 
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(
