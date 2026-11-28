@@ -38,6 +38,8 @@ Thumbs.db
 .idea/
 *.log
 
-evaluation_traceability.node_modules
+evaluation_traceability.md
 Global_Master_Prompt.txt
 project_rules.md
+
+stitch_aervana_environmental_intelligence_platform/
