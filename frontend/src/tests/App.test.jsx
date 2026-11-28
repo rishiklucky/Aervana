@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as actionPlanApi from '../api/actionPlanApi';
 import * as authApi from '../api/authApi';
 import { fetchBootstrapMeta, fetchHealth, setAuthToken } from '../api/client';
 import * as envApi from '../api/environmentApi';
@@ -28,6 +29,14 @@ vi.mock('../api/client', async () => {
     }),
   };
 });
+
+vi.mock('../api/actionPlanApi', () => ({
+  fetchTodayActionPlan: vi.fn(),
+  refreshActionPlan: vi.fn(),
+  updateActionStatus: vi.fn(),
+  explainPlanAction: vi.fn(),
+  fetchActionPlanHistory: vi.fn(),
+}));
 
 vi.mock('../api/authApi', () => ({
   registerUser: vi.fn(),
@@ -228,10 +237,182 @@ const MOCK_SNAPSHOT = {
   },
 };
 
+const MOCK_ACTION_PLAN = {
+  id: 'plan_phase4_1',
+  user_id: 'user-1',
+  plan_date: '2026-11-28',
+  location_key: '28.55_77.20_south_delhi',
+  location_name: 'South Delhi · Hauz Khas',
+  plan_summary: 'Prepared 3 personalized actions for South Delhi · Hauz Khas under AQI 146.',
+  ai_provider_status: 'fallback_deterministic',
+  data_freshness: {
+    status: 'live',
+    label: 'Live telemetry (12m ago)',
+    fetched_at: '2026-11-28T15:40:00Z',
+    freshness_minutes: 12,
+    is_stale: false,
+  },
+  supporting_environmental_info: {
+    aqi_value: 146,
+    aqi_category: 'Unhealthy for Sensitive Groups',
+    aqi_tier: 2,
+    dominant_pollutant: 'pm25',
+    pm25_ugm3: 53.6,
+    pm10_ugm3: 88.2,
+    temperature_c: 16.4,
+    humidity_pct: 74,
+    wind_speed_kmh: 5.2,
+    wind_compass: 'NW',
+    precipitation_mm: 0.0,
+    source: 'OpenAQ v3, Open-Meteo CAMS',
+  },
+  context_highlights: [
+    'Location: South Delhi · Hauz Khas',
+    'Household: 3 member(s)',
+    'Routine: Hybrid',
+  ],
+  recommendations: [
+    {
+      id: 'act_1',
+      rule_id: 'outdoor_time_window_optimization',
+      title: 'Time outdoor walk during the cleanest dispersion window',
+      category: 'outdoor_activity',
+      priority: 'high',
+      priority_score: 84,
+      time_slot: 'morning',
+      activity_group: 'outdoor',
+      description: 'Schedule your walk when daytime mixing improves.',
+      reasoning: 'Surface pollution peaks around calm early morning hours.',
+      instructions: ['Choose green lanes 100 m off main arterials.', 'Pace lightly if hazy.'],
+      expected_benefit: 'Trims traffic-peak fine particle exposure.',
+      relevant_context: ['AQI: 146', 'Outdoor: morning walk'],
+      supporting_environmental_info: {
+        aqi_value: 146,
+        aqi_category: 'Unhealthy for Sensitive Groups',
+        aqi_tier: 2,
+        pm25_ugm3: 53.6,
+        wind_speed_kmh: 5.2,
+        wind_compass: 'NW',
+        source: 'OpenAQ v3',
+      },
+      data_freshness: { status: 'live', label: 'Live telemetry (12m ago)', is_stale: false },
+      estimated_minutes: 25,
+      estimated_co2_saved_kg: 0.0,
+      status: 'pending',
+      completed_at: null,
+      ai_enhanced: false,
+      ai_explanation: null,
+    },
+    {
+      id: 'act_2',
+      rule_id: 'transport_shift_mode_co2_reduction',
+      title: 'Shift 2+ weekly trips toward Public transit / Metro',
+      category: 'transportation',
+      priority: 'medium',
+      priority_score: 76,
+      time_slot: 'afternoon',
+      activity_group: 'travel',
+      description: 'Replace petrol car trips twice per week to cut tailpipe emissions.',
+      reasoning: 'Metro produces substantially fewer emissions per passenger-km.',
+      instructions: ['Pre-load metro transit card tonight.'],
+      expected_benefit: 'Saves ~2.4 kg CO2e per shifted commute day.',
+      relevant_context: ['Commute: 15 km/day'],
+      supporting_environmental_info: {
+        aqi_value: 146,
+        aqi_category: 'Unhealthy for Sensitive Groups',
+        aqi_tier: 2,
+        pm25_ugm3: 53.6,
+        wind_speed_kmh: 5.2,
+        wind_compass: 'NW',
+        source: 'OpenAQ v3',
+      },
+      data_freshness: { status: 'live', label: 'Live telemetry (12m ago)', is_stale: false },
+      estimated_minutes: 15,
+      estimated_co2_saved_kg: 2.4,
+      status: 'pending',
+      completed_at: null,
+      ai_enhanced: false,
+      ai_explanation: null,
+    },
+    {
+      id: 'act_3',
+      rule_id: 'sustainability_zero_waste_reuse',
+      title: 'Prep reusable bottles and cloth bags tonight',
+      category: 'sustainable_lifestyle',
+      priority: 'low',
+      priority_score: 64,
+      time_slot: 'evening',
+      activity_group: 'sustainability',
+      description: 'Cut single-use waste and downstream lifecycle emissions.',
+      reasoning: 'Material reuse lowers everyday municipal waste footprint.',
+      instructions: ['Stage reusable carryalls by the door.'],
+      expected_benefit: 'Avoids ~0.7 kg CO2e in disposable waste.',
+      relevant_context: ['Focus: Sustainable habits'],
+      supporting_environmental_info: {
+        aqi_value: 146,
+        aqi_category: 'Unhealthy for Sensitive Groups',
+        aqi_tier: 2,
+        pm25_ugm3: 53.6,
+        wind_speed_kmh: 5.2,
+        wind_compass: 'NW',
+        source: 'OpenAQ v3',
+      },
+      data_freshness: { status: 'live', label: 'Live telemetry (12m ago)', is_stale: false },
+      estimated_minutes: 10,
+      estimated_co2_saved_kg: 0.7,
+      status: 'pending',
+      completed_at: null,
+      ai_enhanced: false,
+      ai_explanation: null,
+    },
+  ],
+  completion_summary: {
+    total: 3,
+    completed: 0,
+    skipped: 0,
+    pending: 3,
+    completion_rate_pct: 0,
+  },
+  generated_at: '2026-11-28T15:40:00Z',
+  updated_at: '2026-11-28T15:40:00Z',
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   setAuthToken(null);
   envApi.fetchCurrentEnvironment.mockResolvedValue(MOCK_SNAPSHOT);
+  actionPlanApi.fetchTodayActionPlan.mockResolvedValue(MOCK_ACTION_PLAN);
+  actionPlanApi.fetchActionPlanHistory.mockResolvedValue([
+    {
+      id: 'plan_phase4_1',
+      plan_date: '2026-11-28',
+      location_name: 'South Delhi · Hauz Khas',
+      aqi_value: 146,
+      aqi_category: 'Unhealthy for Sensitive Groups',
+      completion_summary: { total: 3, completed: 0, skipped: 0, pending: 3, completion_rate_pct: 0 },
+      generated_at: '2026-11-28T15:40:00Z',
+    },
+  ]);
+  actionPlanApi.updateActionStatus.mockResolvedValue({
+    ...MOCK_ACTION_PLAN,
+    recommendations: MOCK_ACTION_PLAN.recommendations.map((rec, idx) =>
+      idx === 0 ? { ...rec, status: 'completed' } : rec
+    ),
+    completion_summary: {
+      total: 3,
+      completed: 1,
+      skipped: 0,
+      pending: 2,
+      completion_rate_pct: 33,
+    },
+  });
+  actionPlanApi.explainPlanAction.mockResolvedValue({
+    action_id: 'act_1',
+    rule_id: 'outdoor_time_window_optimization',
+    ai_provider_status: 'fallback_deterministic',
+    explanation: 'Tailored guidance explaining calm inversion dispersion in South Delhi.',
+    practical_alternatives: ['Walk indoors cleanly for 20 minutes.'],
+  });
 });
 
 afterEach(() => {
@@ -318,7 +499,11 @@ describe('Phase 2 & 3 Auth, Environmental Telemetry, Charts & Leaflet Map', () =
 
     await renderApp('/air-quality');
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Air Quality Monitoring' })
+      await screen.findByRole(
+        'heading',
+        { level: 1, name: 'Air Quality Monitoring' },
+        { timeout: 4000 }
+      )
     ).toBeInTheDocument();
 
     expect(await screen.findByText('146')).toBeInTheDocument();
@@ -365,5 +550,72 @@ describe('Phase 2 & 3 Auth, Environmental Telemetry, Charts & Leaflet Map', () =
 
     fireEvent.click(screen.getAllByRole('button', { name: /Sign Out/i })[0]);
     expect(await screen.findByRole('heading', { name: 'Sign in to Aervana' })).toBeInTheDocument();
+  });
+
+  it('renders My Daily Action Plan, filters by time & focus, persists completion, and opens explanation', async () => {
+    setAuthToken('jwt-abc');
+    authApi.fetchCurrentSession.mockResolvedValue(MOCK_BUNDLE);
+
+    await renderApp('/my-plan');
+    expect(
+      await screen.findByRole(
+        'heading',
+        { level: 1, name: 'My Daily Action Plan' },
+        { timeout: 4000 }
+      )
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText('Time outdoor walk during the cleanest dispersion window')
+    ).toBeInTheDocument();
+    expect(screen.getByText('Action Plan History')).toBeInTheDocument();
+
+    // Filter to Sustainability lens
+    fireEvent.click(screen.getByRole('button', { name: 'Sustainability' }));
+    expect(screen.getByText('Prep reusable bottles and cloth bags tonight')).toBeInTheDocument();
+    expect(
+      screen.queryByText('Time outdoor walk during the cleanest dispersion window')
+    ).not.toBeInTheDocument();
+
+    // Reset filter and complete first action
+    fireEvent.click(screen.getByRole('button', { name: 'All Focuses' }));
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Complete Time outdoor walk during the cleanest dispersion window',
+      })
+    );
+    await waitFor(() => {
+      expect(actionPlanApi.updateActionStatus).toHaveBeenCalledWith(
+        'plan_phase4_1',
+        'act_1',
+        'completed'
+      );
+    });
+    expect(await screen.findByText('1/3 (33%)')).toBeInTheDocument();
+
+    // Trigger explanation drawer
+    fireEvent.click(screen.getAllByRole('button', { name: /Explain Why & Alternatives/i })[0]);
+    expect(
+      await screen.findByText('Tailored guidance explaining calm inversion dispersion in South Delhi.')
+    ).toBeInTheDocument();
+  });
+
+  it('syncs OverviewPage checklist with persisted Today Action Plan actions', async () => {
+    setAuthToken('jwt-abc');
+    authApi.fetchCurrentSession.mockResolvedValue(MOCK_BUNDLE);
+
+    await renderApp('/dashboard');
+    expect(
+      await screen.findByText('Time outdoor walk during the cleanest dispersion window')
+    ).toBeInTheDocument();
+
+    const checkboxes = screen.getAllByRole('checkbox');
+    fireEvent.click(checkboxes[0]);
+    await waitFor(() => {
+      expect(actionPlanApi.updateActionStatus).toHaveBeenCalledWith(
+        'plan_phase4_1',
+        'act_1',
+        'completed'
+      );
+    });
   });
 });

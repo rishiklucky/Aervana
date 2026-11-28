@@ -14,6 +14,25 @@ from app.core.rate_limit import rate_limiter
 from app.main import create_app
 
 
+class InMemoryCursor:
+    """Minimal PyMongo-compatible cursor supporting sort, limit, and iteration."""
+
+    def __init__(self, docs: list[dict]) -> None:
+        self._docs = docs
+
+    def sort(self, key: str, direction: int = 1) -> "InMemoryCursor":
+        reverse = direction < 0
+        self._docs.sort(key=lambda d: str(d.get(key, "")), reverse=reverse)
+        return self
+
+    def limit(self, count: int) -> "InMemoryCursor":
+        self._docs = self._docs[: max(0, count)]
+        return self
+
+    def __iter__(self):
+        return iter(self._docs)
+
+
 class InMemoryCollection:
     """Lightweight PyMongo collection double enforcing unique indexes."""
 
@@ -42,16 +61,22 @@ class InMemoryCollection:
                 return result
         return None
 
+    def find(self, query: dict | None = None, projection: dict | None = None) -> InMemoryCursor:
+        q = query or {}
+        matched = []
+        for doc in self._docs:
+            if self._matches(doc, q):
+                item = copy.deepcopy(doc)
+                if projection:
+                    item = {k: v for k, v in item.items() if projection.get(k, 0) or k == "_id"}
+                matched.append(item)
+        return InMemoryCursor(matched)
+
     def insert_one(self, document: dict):
         doc = copy.deepcopy(document)
         doc.setdefault("_id", ObjectId())
 
         for unique_key in self._unique_fields:
-            if all(
-                all(existing.get(field) == doc.get(field) for field in unique_key)
-                for existing in []
-            ):
-                pass
             for existing in self._docs:
                 if all(existing.get(field) == doc.get(field) for field in unique_key):
                     raise DuplicateKeyError(f"Duplicate key on {unique_key}")
@@ -59,7 +84,7 @@ class InMemoryCollection:
         self._docs.append(doc)
         return SimpleNamespace(inserted_id=doc["_id"])
 
-    def update_one(self, query: dict, update: dict) -> SimpleNamespace:
+    def update_one(self, query: dict, update: dict, upsert: bool = False) -> SimpleNamespace:
         matched = 0
         modified = 0
         for doc in self._docs:
@@ -70,6 +95,11 @@ class InMemoryCollection:
                         doc[k] = copy.deepcopy(v)
                     modified = 1
                 break
+        if matched == 0 and upsert and "$set" in update:
+            new_doc = copy.deepcopy(query)
+            new_doc.update(copy.deepcopy(update["$set"]))
+            self.insert_one(new_doc)
+            modified = 1
         return SimpleNamespace(matched_count=matched, modified_count=modified)
 
 

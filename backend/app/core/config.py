@@ -54,6 +54,7 @@ class Settings(BaseSettings):
 
     env_cache_ttl_minutes: int = 20
     rate_limit_auth_per_minute: int = 20
+    rate_limit_ai_per_minute: int = 20
 
     @field_validator("environment")
     @classmethod

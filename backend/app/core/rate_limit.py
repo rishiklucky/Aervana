@@ -53,3 +53,18 @@ def enforce_auth_rate_limit(
         limit=settings.rate_limit_auth_per_minute,
         window_seconds=60,
     )
+
+
+def enforce_ai_rate_limit(
+    request: Request,
+    settings: Settings = Depends(get_settings),
+) -> None:
+    """Protect AI explanation and plan refresh routes against bursts."""
+    if settings.environment == "test":
+        return
+    client_ip = request.client.host if request.client else "unknown"
+    rate_limiter.check(
+        key=f"ai:{client_ip}:{request.url.path}",
+        limit=settings.rate_limit_ai_per_minute,
+        window_seconds=60,
+    )

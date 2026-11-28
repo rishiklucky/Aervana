@@ -1,208 +1,422 @@
-import { RefreshCw } from 'lucide-react';
-import { useState } from 'react';
+import {
+  AlertTriangle,
+  CalendarClock,
+  CheckCircle2,
+  Compass,
+  History,
+  Home,
+  Leaf,
+  RefreshCw,
+  SlidersHorizontal,
+  Sparkles,
+  Sun,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  explainPlanAction,
+  fetchActionPlanHistory,
+  fetchTodayActionPlan,
+  refreshActionPlan,
+  updateActionStatus,
+} from '../api/actionPlanApi';
+import RecommendationCard from '../components/action-plan/RecommendationCard';
 import Button from '../components/common/Button';
 import Card from '../components/common/Card';
-import PlaceholderNotice from '../components/common/PlaceholderNotice';
 import StatusBadge from '../components/common/StatusBadge';
 import AppShell from '../components/layout/AppShell';
 import { useAuth } from '../context/AuthContext';
-import { TRANSPORT_OPTIONS, formatOptionLabel } from '../utils/profileOptions';
 
-const INITIAL_MORNING = [
-  {
-    id: 'morning-1',
-    priority: 'High Priority',
-    tone: 'sensitive',
-    meta: 'Est. 5 min · Children & Elders',
-    title: 'Seal windows & run HEPA purifiers on medium',
-    reason: 'Morning PM2.5 is 50.4 µg/m³ under light 6.5 km/h winds.',
-    detail: 'Keep balcony doors closed and set bedroom purifiers to medium fan speed until 1:00 PM.',
-    status: 'pending',
-    explanation:
-      'Calm morning winds slow vertical mixing, keeping particulates trapped near ground level. Sealing drafts reduces infiltration while HEPA filtration lowers indoor PM2.5.',
-  },
-  {
-    id: 'morning-2',
-    priority: 'Medium Priority',
-    tone: 'moderate',
-    meta: 'Est. 10 min · Commuters',
-    title: 'Take metro for morning office commute',
-    reason: 'Reduces corridor exposure and avoids ~1.8 kg CO₂e per round trip.',
-    detail: 'Wear a well-fitted N95 mask during the 8-minute walk to the metro station.',
-    status: 'pending',
-    explanation:
-      'Substituting a single-occupancy petrol car commute with metro reduces tailpipe emissions per passenger and cuts prolonged curbside exposure at traffic intersections.',
-  },
+const TIME_FILTERS = [
+  { id: 'all', label: 'All Times' },
+  { id: 'morning', label: 'Morning' },
+  { id: 'afternoon', label: 'Afternoon' },
+  { id: 'evening', label: 'Evening' },
 ];
 
-const INITIAL_LATER = [
-  {
-    id: 'afternoon-1',
-    slot: 'Afternoon · 2:30 PM',
-    title: '20-minute cross-ventilation',
-    desc: 'Open opposite windows briefly while wind dispersion peaks to refresh indoor CO₂.',
-    meta: 'Est. 20 min · All family',
-    status: 'pending',
-  },
-  {
-    id: 'evening-1',
-    slot: 'Evening · 7:00 PM',
-    title: 'Run kitchen exhaust on high',
-    desc: 'Run chimney exhaust 10 minutes before and after cooking to capture fine aerosols.',
-    meta: 'Est. 30 min · Kitchen',
-    status: 'pending',
-  },
-  {
-    id: 'night-1',
-    slot: 'Night · 10:00 PM',
-    title: 'Set purifier to sleep mode',
-    desc: 'Maintains quiet overnight filtration as outdoor temperatures drop.',
-    meta: 'Est. 2 min · Bedrooms',
-    status: 'completed',
-  },
+const GROUP_FILTERS = [
+  { id: 'all', label: 'All Focuses', Icon: SlidersHorizontal },
+  { id: 'indoor', label: 'Indoor Air', Icon: Home },
+  { id: 'outdoor', label: 'Outdoor Activity', Icon: Sun },
+  { id: 'travel', label: 'Travel', Icon: Compass },
+  { id: 'sustainability', label: 'Sustainability', Icon: Leaf },
 ];
 
 export default function DailyActionPlanPage() {
-  const { familyProfile } = useAuth();
-  const [morning, setMorning] = useState(INITIAL_MORNING);
-  const [later, setLater] = useState(INITIAL_LATER);
-  const [openExplanationId, setOpenExplanationId] = useState(null);
+  const { user } = useAuth();
+  const activeLoc = user?.active_location;
 
-  const toggleMorningStatus = (id, nextStatus) => {
-    setMorning((prev) =>
-      prev.map((item) =>
-        item.id === id
-          ? { ...item, status: item.status === nextStatus ? 'pending' : nextStatus }
-          : item
-      )
-    );
+  const [plan, setPlan] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState(null);
+  const [timeFilter, setTimeFilter] = useState('all');
+  const [groupFilter, setGroupFilter] = useState('all');
+  const [updatingId, setUpdatingId] = useState(null);
+  const [explainingId, setExplainingId] = useState(null);
+  const [explanationsById, setExplanationsById] = useState({});
+
+  const loadPlanAndHistory = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [todayData, historyData] = await Promise.all([
+        fetchTodayActionPlan({
+          lat: activeLoc?.lat,
+          lon: activeLoc?.lon,
+          locationName: activeLoc?.name,
+        }),
+        fetchActionPlanHistory(7).catch(() => []),
+      ]);
+      setPlan(todayData);
+      setHistory(Array.isArray(historyData) ? historyData : []);
+    } catch (err) {
+      setError(err?.message || 'Unable to load your daily action plan.');
+    } finally {
+      setLoading(false);
+    }
+  }, [activeLoc?.lat, activeLoc?.lon, activeLoc?.name]);
+
+  useEffect(() => {
+    loadPlanAndHistory();
+  }, [loadPlanAndHistory]);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    setError(null);
+    try {
+      const updated = await refreshActionPlan({
+        lat: activeLoc?.lat,
+        lon: activeLoc?.lon,
+        locationName: activeLoc?.name,
+      });
+      setPlan(updated);
+      const historyData = await fetchActionPlanHistory(7).catch(() => history);
+      setHistory(Array.isArray(historyData) ? historyData : history);
+    } catch (err) {
+      setError(err?.message || 'Unable to refresh your action plan.');
+    } finally {
+      setRefreshing(false);
+    }
   };
 
-  const toggleLaterStatus = (id) => {
-    setLater((prev) =>
-      prev.map((item) =>
-        item.id === id
-          ? { ...item, status: item.status === 'completed' ? 'pending' : 'completed' }
-          : item
-      )
-    );
+  const handleStatusChange = async (actionId, nextStatus) => {
+    if (!plan?.id) return;
+    setUpdatingId(actionId);
+    setError(null);
+    try {
+      const updatedPlan = await updateActionStatus(plan.id, actionId, nextStatus);
+      setPlan(updatedPlan);
+      setHistory((prev) =>
+        prev.map((h) =>
+          h.id === updatedPlan.id
+            ? { ...h, completion_summary: updatedPlan.completion_summary }
+            : h
+        )
+      );
+    } catch (err) {
+      setError(err?.message || 'Could not update recommendation status.');
+    } finally {
+      setUpdatingId(null);
+    }
   };
 
-  const resetPreview = () => {
-    setMorning(INITIAL_MORNING);
-    setLater(INITIAL_LATER);
-    setOpenExplanationId(null);
+  const handleExplain = async (actionId) => {
+    if (!plan?.id) return;
+    setExplainingId(actionId);
+    setError(null);
+    try {
+      const resp = await explainPlanAction(plan.id, actionId);
+      setExplanationsById((prev) => ({ ...prev, [actionId]: resp }));
+    } catch (err) {
+      setError(err?.message || 'Could not generate a personalized explanation.');
+    } finally {
+      setExplainingId(null);
+    }
   };
 
-  const householdSize = familyProfile?.family_size || 1;
-  const transportLabel = formatOptionLabel(
-    TRANSPORT_OPTIONS,
-    familyProfile?.transportation_preference || 'metro_transit'
-  );
+  const filteredItems = useMemo(() => {
+    const items = plan?.recommendations || [];
+    return items.filter((item) => {
+      const matchesTime = timeFilter === 'all' || item.time_slot === timeFilter;
+      const matchesGroup = groupFilter === 'all' || item.activity_group === groupFilter;
+      return matchesTime && matchesGroup;
+    });
+  }, [plan, timeFilter, groupFilter]);
+
+  const completion = plan?.completion_summary || {
+    total: 0,
+    completed: 0,
+    skipped: 0,
+    pending: 0,
+    completion_rate_pct: 0,
+  };
+
+  const freshness = plan?.data_freshness;
+  const envInfo = plan?.supporting_environmental_info;
 
   return (
-    <AppShell title="Daily Action Plan">
-      <PlaceholderNotice
-        phaseLabel="Decision Engine Next"
-        title="My Plan Preview"
-        description="Synced with your MongoDB family profile. Dynamic Python decision-engine rule evaluation and persisted checklist status arrive in the next phase."
-      />
+    <AppShell title="My Daily Action Plan">
+      {error && (
+        <Card
+          variant="ivory"
+          role="alert"
+          className="border-warning-orange/50 flex flex-col sm:flex-row sm:items-center justify-between gap-md"
+        >
+          <div className="flex items-start gap-sm">
+            <AlertTriangle className="w-5 h-5 text-warning-orange shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="font-title text-title-md text-on-surface">Plan update issue</p>
+              <p className="font-body text-body-sm text-on-surface-variant break-words">{error}</p>
+            </div>
+          </div>
+          <Button variant="secondary" size="sm" onClick={loadPlanAndHistory}>
+            <RefreshCw className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Retry</span>
+          </Button>
+        </Card>
+      )}
 
-      <Card className="flex flex-col sm:flex-row sm:items-center justify-between gap-md">
-        <div className="flex flex-col gap-xs">
-          <h2 className="font-headline text-headline-md text-on-surface">Today&apos;s Recommendations</h2>
-          <p className="font-body text-body-md text-on-surface-variant">
-            Context: {householdSize}-member household · Commute: {transportLabel} · Sample AQI 138.
-          </p>
+      {/* Hero Plan Summary */}
+      <Card variant="elevated" className="space-y-lg">
+        <div className="flex flex-col gap-md lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0 space-y-sm">
+            <div className="flex flex-wrap items-center gap-sm">
+              <StatusBadge
+                tone={
+                  freshness?.status === 'live'
+                    ? 'good'
+                    : freshness?.status === 'stale'
+                      ? 'moderate'
+                      : freshness?.status === 'missing'
+                        ? 'sensitive'
+                        : 'info'
+                }
+                label={freshness?.label || 'Preparing plan telemetry'}
+              />
+              <span className="inline-flex items-center gap-xs rounded-full bg-surface-container-low px-sm py-xs font-label text-label-sm text-primary">
+                <Sparkles className="w-3.5 h-3.5 text-secondary shrink-0" aria-hidden="true" />
+                {plan?.ai_provider_status === 'gemini_validated'
+                  ? 'Gemini Personalized & Guardrailed'
+                  : 'Deterministic Context Engine'}
+              </span>
+              {envInfo?.aqi_value != null && (
+                <span className="inline-flex items-center gap-xs rounded-full bg-primary-container px-sm py-xs font-label text-label-sm text-on-primary-container">
+                  AQI {envInfo.aqi_value} · {envInfo.aqi_category}
+                </span>
+              )}
+            </div>
+
+            <h2 className="font-headline text-headline-md text-primary break-words">
+              {plan?.location_name || activeLoc?.name || 'Personalized Daily Guidance'}
+            </h2>
+            <p className="font-body text-body-md text-on-surface-variant max-w-3xl break-words">
+              {loading && !plan
+                ? 'Evaluating live pollution levels, weather dispersion, household age groups, and commute habits...'
+                : plan?.plan_summary}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-sm shrink-0">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={refreshing || loading}
+              onClick={handleRefresh}
+            >
+              <RefreshCw
+                className={`w-4 h-4 shrink-0 ${refreshing ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span>{refreshing ? 'Refreshing...' : 'Refresh Plan'}</span>
+            </Button>
+            <Button to="/settings" variant="ghost" size="sm">
+              Adjust Household Context
+            </Button>
+          </div>
         </div>
-        <Button variant="primary" onClick={resetPreview} className="self-start sm:self-auto">
-          <RefreshCw className="w-4 h-4" aria-hidden="true" />
-          <span>Reset preview</span>
-        </Button>
+
+        {/* Context Highlights + Completion Progress Bar */}
+        <div className="grid grid-cols-1 gap-md border-t border-outline-variant pt-md lg:grid-cols-12 lg:items-center">
+          <div className="lg:col-span-8 flex flex-wrap gap-xs sm:gap-sm min-w-0">
+            {(plan?.context_highlights || []).map((badge) => (
+              <span
+                key={badge}
+                className="rounded-md border border-outline-variant bg-surface px-sm py-xs font-body text-body-sm text-on-surface-variant break-words"
+              >
+                {badge}
+              </span>
+            ))}
+          </div>
+
+          <div className="lg:col-span-4 space-y-xs rounded-lg border border-outline-variant bg-surface p-md">
+            <div className="flex items-center justify-between gap-sm font-title text-title-md text-primary">
+              <span className="inline-flex items-center gap-xs">
+                <CheckCircle2 className="w-4 h-4 text-secondary shrink-0" aria-hidden="true" />
+                Daily Progress
+              </span>
+              <span>
+                {completion.completed}/{completion.total} ({completion.completion_rate_pct}%)
+              </span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-surface-container-high">
+              <div
+                className="h-full rounded-full bg-secondary transition-all duration-300"
+                style={{ width: `${completion.completion_rate_pct}%` }}
+              />
+            </div>
+            <p className="font-body text-body-sm text-outline">
+              {completion.pending} remaining · {completion.skipped} skipped
+            </p>
+          </div>
+        </div>
       </Card>
 
-      {/* Morning Routine */}
-      <section className="flex flex-col gap-md">
-        <h3 className="font-headline text-title-lg text-on-surface">Morning Routine</h3>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-lg">
-          {morning.map((item) => {
-            const isCompleted = item.status === 'completed';
-            const isSkipped = item.status === 'skipped';
-            const isExpanded = openExplanationId === item.id;
-
-            return (
-              <Card key={item.id} as="article" className="flex flex-col justify-between gap-lg">
-                <div className="flex flex-col gap-sm">
-                  <div className="flex items-center justify-between gap-sm flex-wrap">
-                    <StatusBadge tone={item.tone} label={item.priority} showIcon={false} />
-                    <span className="font-label text-label-sm text-on-surface-variant">{item.meta}</span>
-                  </div>
-                  <h4 className="font-title text-title-lg text-on-surface">{item.title}</h4>
-                  <p className="font-body text-body-md text-on-surface-variant">
-                    <strong className="text-on-surface">Reason:</strong> {item.reason}
-                  </p>
-                  <p className="font-body text-body-sm text-on-surface-variant">{item.detail}</p>
-                  {isExpanded ? (
-                    <div className="p-md rounded-md bg-primary-container/50 border border-tertiary/50 font-body text-body-sm text-on-surface">
-                      {item.explanation}
-                    </div>
-                  ) : null}
-                </div>
-
-                <footer className="flex items-center justify-between gap-sm pt-md border-t border-outline-variant flex-wrap">
-                  <Button
-                    size="sm"
-                    variant={isCompleted ? 'emerald' : 'soft'}
-                    onClick={() => toggleMorningStatus(item.id, 'completed')}
+      {/* Time-of-Day & Activity Group Filters */}
+      <Card className="space-y-md">
+        <div className="flex flex-col gap-md lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-xs">
+            <p className="font-label text-label-sm uppercase tracking-wider text-outline">
+              Daily Timeline
+            </p>
+            <div className="flex flex-wrap gap-xs">
+              {TIME_FILTERS.map((tab) => {
+                const active = timeFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setTimeFilter(tab.id)}
+                    className={`inline-flex items-center gap-xs rounded-full px-md py-xs font-label text-label-lg transition-colors ${
+                      active
+                        ? 'bg-primary text-on-primary'
+                        : 'bg-surface border border-outline-variant text-on-surface-variant hover:border-secondary'
+                    }`}
                   >
-                    {isCompleted ? 'Completed' : 'Mark as completed'}
-                  </Button>
-                  <div className="flex items-center gap-xs flex-wrap">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setOpenExplanationId(isExpanded ? null : item.id)}
-                    >
-                      {isExpanded ? 'Hide explanation' : 'View explanation'}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => toggleMorningStatus(item.id, 'skipped')}
-                    >
-                      {isSkipped ? 'Skipped' : 'Skip'}
-                    </Button>
-                  </div>
-                </footer>
-              </Card>
-            );
-          })}
-        </div>
-      </section>
+                    <CalendarClock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-      {/* Afternoon, Evening & Night */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-lg">
-        {later.map((item) => {
-          const isCompleted = item.status === 'completed';
-          return (
-            <Card key={item.id} as="article" className="flex flex-col justify-between gap-md">
-              <div className="flex flex-col gap-sm">
-                <span className="font-label text-label-sm text-secondary">{item.slot}</span>
-                <h4 className="font-title text-title-lg text-on-surface">{item.title}</h4>
-                <p className="font-body text-body-sm text-on-surface-variant">{item.desc}</p>
-                <span className="font-label text-label-sm text-on-surface-variant">{item.meta}</span>
-              </div>
-              <Button
-                variant={isCompleted ? 'emerald' : 'soft'}
-                onClick={() => toggleLaterStatus(item.id)}
-                className="w-full"
+          <div className="space-y-xs">
+            <p className="font-label text-label-sm uppercase tracking-wider text-outline">
+              Activity Focus
+            </p>
+            <div className="flex flex-wrap gap-xs">
+              {GROUP_FILTERS.map(({ id, label, Icon }) => {
+                const active = groupFilter === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setGroupFilter(id)}
+                    className={`inline-flex items-center gap-xs rounded-full px-md py-xs font-label text-label-lg transition-colors ${
+                      active
+                        ? 'bg-secondary text-on-secondary'
+                        : 'bg-surface border border-outline-variant text-on-surface-variant hover:border-secondary'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      {/* Recommendation List */}
+      {loading && !plan ? (
+        <Card className="py-2xl text-center">
+          <p className="font-body text-body-md text-on-surface-variant">
+            Building your context-aware recommendations...
+          </p>
+        </Card>
+      ) : filteredItems.length === 0 ? (
+        <Card className="flex flex-col items-center justify-center gap-sm py-xl text-center">
+          <p className="font-title text-title-lg text-primary">
+            No recommendations match this filter combination
+          </p>
+          <p className="font-body text-body-sm text-on-surface-variant">
+            Try resetting the time-of-day or activity focus filters to view all personalized guidance.
+          </p>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setTimeFilter('all');
+              setGroupFilter('all');
+            }}
+          >
+            Show All Recommendations
+          </Button>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 gap-lg">
+          {filteredItems.map((item) => (
+            <RecommendationCard
+              key={item.id}
+              item={item}
+              updatingId={updatingId}
+              explainingId={explainingId}
+              explanationData={explanationsById[item.id]}
+              onStatusChange={handleStatusChange}
+              onExplain={handleExplain}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Recommendation History & Compliance */}
+      <Card className="space-y-md">
+        <div className="flex items-center justify-between gap-sm flex-wrap">
+          <div className="flex items-center gap-sm">
+            <History className="w-5 h-5 text-secondary shrink-0" aria-hidden="true" />
+            <h2 className="font-headline text-headline-sm text-primary">
+              Action Plan History
+            </h2>
+          </div>
+          <span className="font-body text-body-sm text-on-surface-variant">
+            Persisted daily guidance & completion tracking
+          </span>
+        </div>
+
+        {history.length === 0 ? (
+          <p className="font-body text-body-sm text-on-surface-variant">
+            Completed days appear here automatically once saved.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 gap-sm sm:grid-cols-2 lg:grid-cols-3">
+            {history.map((entry) => (
+              <div
+                key={entry.id}
+                className="rounded-lg border border-outline-variant bg-surface p-md flex flex-col gap-xs min-w-0"
               >
-                {isCompleted ? 'Completed' : 'Mark as completed'}
-              </Button>
-            </Card>
-          );
-        })}
-      </section>
+                <div className="flex items-center justify-between gap-sm">
+                  <span className="font-title text-title-md text-primary">{entry.plan_date}</span>
+                  <span className="rounded-full bg-primary-container px-sm py-0.5 font-label text-label-sm text-on-primary-container">
+                    {entry.completion_summary?.completion_rate_pct ?? 0}% done
+                  </span>
+                </div>
+                <p className="font-body text-body-sm text-on-surface-variant truncate">
+                  {entry.location_name}
+                </p>
+                <p className="font-body text-body-sm text-outline">
+                  {entry.aqi_value != null
+                    ? `AQI ${entry.aqi_value} · ${entry.aqi_category}`
+                    : entry.aqi_category}{' '}
+                  · {entry.completion_summary?.completed ?? 0}/
+                  {entry.completion_summary?.total ?? 0} completed
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
     </AppShell>
   );
 }

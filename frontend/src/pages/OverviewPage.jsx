@@ -10,7 +10,7 @@ import {
   Thermometer,
   Wind,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -19,6 +19,7 @@ import {
   Tooltip,
   XAxis,
 } from 'recharts';
+import { fetchTodayActionPlan, updateActionStatus } from '../api/actionPlanApi';
 import Button from '../components/common/Button';
 import Card from '../components/common/Card';
 import MetricCard from '../components/common/MetricCard';
@@ -34,45 +35,6 @@ import {
 } from '../utils/environmentFormatters';
 import { AGE_GROUP_OPTIONS, formatOptionLabel } from '../utils/profileOptions';
 
-const INITIAL_PREVIEW_TASKS = [
-  {
-    id: 'm1',
-    slot: 'Morning',
-    title: 'Run bedroom HEPA purifiers',
-    priority: 'High Priority',
-    tone: 'sensitive',
-    desc: 'Keeps indoor PM2.5 lower while morning inversion peaks.',
-    done: true,
-  },
-  {
-    id: 'a1',
-    slot: 'Afternoon',
-    title: 'Cross-ventilate living room (20 min)',
-    priority: 'Recommended',
-    tone: 'moderate',
-    desc: 'Forecast wind dispersion improves during afternoon mixing hours.',
-    done: false,
-  },
-  {
-    id: 'e1',
-    slot: 'Evening',
-    title: 'Use kitchen exhaust hood during dinner',
-    priority: null,
-    tone: null,
-    desc: 'Prevents cooking particulates from accumulating indoors overnight.',
-    done: false,
-  },
-  {
-    id: 'n1',
-    slot: 'Night',
-    title: 'Switch purifier to quiet sleep mode',
-    priority: null,
-    tone: null,
-    desc: 'Maintains steady overnight air exchange in bedrooms.',
-    done: true,
-  },
-];
-
 function getAqiColor(aqiVal) {
   if (aqiVal === null || aqiVal === undefined) return SEVERITY_HEX.info;
   if (aqiVal <= 50) return SEVERITY_HEX.good;
@@ -81,14 +43,50 @@ function getAqiColor(aqiVal) {
   return SEVERITY_HEX.unhealthy;
 }
 
+const PRIORITY_TONE = {
+  high: 'unhealthy',
+  medium: 'moderate',
+  low: 'good',
+};
+
+const SLOT_LABELS = {
+  morning: 'Morning',
+  afternoon: 'Afternoon',
+  evening: 'Evening',
+};
+
 export default function OverviewPage() {
   const { user, familyProfile, preferences } = useAuth();
   const { snapshot, loading, error, refreshEnvironment } = useEnvironment();
-  const [tasks, setTasks] = useState(INITIAL_PREVIEW_TASKS);
+  const [actionPlan, setActionPlan] = useState(null);
+  const [planLoading, setPlanLoading] = useState(true);
+  const [togglingId, setTogglingId] = useState(null);
 
   const displayName = user?.full_name?.split(' ')[0] || 'Friend';
   const activeLocationName = user?.active_location?.name || 'South Delhi · Hauz Khas';
   const tempUnitPref = preferences?.temperature_unit || 'celsius';
+
+  useEffect(() => {
+    let active = true;
+    setPlanLoading(true);
+    fetchTodayActionPlan({
+      lat: user?.active_location?.lat,
+      lon: user?.active_location?.lon,
+      locationName: user?.active_location?.name,
+    })
+      .then((data) => {
+        if (active) setActionPlan(data);
+      })
+      .catch(() => {
+        if (active) setActionPlan(null);
+      })
+      .finally(() => {
+        if (active) setPlanLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.active_location?.lat, user?.active_location?.lon, user?.active_location?.name]);
 
   const pm25Card = snapshot?.pollutants?.find((p) => p.parameter === 'pm25');
   const tempFormatted = formatTemperature(snapshot?.weather?.temperature_c, tempUnitPref);
@@ -103,9 +101,24 @@ export default function OverviewPage() {
     ? familyProfile.age_groups
     : ['children', 'older_adults'];
 
-  const completedCount = tasks.filter((t) => t.done).length;
-  const toggleTask = (id) => {
-    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, done: !t.done } : t)));
+  const tasks = (actionPlan?.recommendations || []).slice(0, 4);
+  const completionSummary = actionPlan?.completion_summary;
+  const completedCount =
+    completionSummary?.completed ?? tasks.filter((t) => t.status === 'completed').length;
+  const totalPlanCount = completionSummary?.total ?? tasks.length;
+
+  const toggleTask = async (item) => {
+    if (!actionPlan?.id || togglingId) return;
+    const nextStatus = item.status === 'completed' ? 'pending' : 'completed';
+    setTogglingId(item.id);
+    try {
+      const updated = await updateActionStatus(actionPlan.id, item.id, nextStatus);
+      setActionPlan(updated);
+    } catch {
+      // Keep UI responsive; detailed error feedback sits inside /my-plan
+    } finally {
+      setTogglingId(null);
+    }
   };
 
   return (
@@ -255,7 +268,9 @@ export default function OverviewPage() {
                 Today&apos;s Personalized Action Plan
               </h2>
               <p className="font-body text-body-sm text-on-surface-variant">
-                {completedCount} of {tasks.length} Phase 4 decision-engine preview actions completed
+                {planLoading
+                  ? 'Evaluating household profile and live telemetry...'
+                  : `${completedCount} of ${totalPlanCount} personalized daily actions completed`}
               </p>
             </div>
             <Button to="/my-plan" variant="ghost" size="sm">
@@ -265,29 +280,51 @@ export default function OverviewPage() {
           </div>
 
           <div className="flex flex-col gap-md">
-            {tasks.map((task) => (
-              <label
-                key={task.id}
-                className="p-md rounded-lg bg-surface border border-outline-variant flex items-start gap-md cursor-pointer hover:border-secondary transition-colors duration-state-change"
-              >
-                <input
-                  type="checkbox"
-                  checked={task.done}
-                  onChange={() => toggleTask(task.id)}
-                  className="mt-1 rounded text-secondary focus:ring-secondary"
-                />
-                <div className="flex flex-col gap-xs min-w-0">
-                  <div className="flex items-center gap-sm flex-wrap">
-                    <span className="font-label text-label-sm text-primary">{task.slot}</span>
-                    <span className="font-title text-title-md text-on-surface">{task.title}</span>
-                    {task.priority ? (
-                      <StatusBadge tone={task.tone} label={task.priority} showIcon={false} />
-                    ) : null}
-                  </div>
-                  <p className="font-body text-body-sm text-on-surface-variant">{task.desc}</p>
-                </div>
-              </label>
-            ))}
+            {tasks.length === 0 && !planLoading ? (
+              <p className="font-body text-body-sm text-on-surface-variant">
+                Open My Plan to view and customize today&apos;s environmental recommendations.
+              </p>
+            ) : (
+              tasks.map((task) => {
+                const isDone = task.status === 'completed';
+                return (
+                  <label
+                    key={task.id}
+                    className="p-md rounded-lg bg-surface border border-outline-variant flex items-start gap-md cursor-pointer hover:border-secondary transition-colors duration-state-change"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isDone}
+                      disabled={togglingId === task.id}
+                      onChange={() => toggleTask(task)}
+                      className="mt-1 rounded text-secondary focus:ring-secondary"
+                    />
+                    <div className="flex flex-col gap-xs min-w-0">
+                      <div className="flex items-center gap-sm flex-wrap">
+                        <span className="font-label text-label-sm text-primary">
+                          {SLOT_LABELS[task.time_slot] || task.time_slot}
+                        </span>
+                        <span
+                          className={`font-title text-title-md ${
+                            isDone ? 'text-on-surface-variant line-through' : 'text-on-surface'
+                          }`}
+                        >
+                          {task.title}
+                        </span>
+                        <StatusBadge
+                          tone={PRIORITY_TONE[task.priority] || 'moderate'}
+                          label={`${task.priority} priority`}
+                          showIcon={false}
+                        />
+                      </div>
+                      <p className="font-body text-body-sm text-on-surface-variant">
+                        {task.description}
+                      </p>
+                    </div>
+                  </label>
+                );
+              })
+            )}
           </div>
         </Card>
 
