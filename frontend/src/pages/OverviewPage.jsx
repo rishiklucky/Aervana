@@ -160,7 +160,12 @@ export default function OverviewPage() {
             <span className="font-body text-body-sm text-on-surface-variant">
               {snapshot
                 ? `${snapshot.stations?.length ? `Nearest station: ${snapshot.stations[0].name}` : `Zone: ${activeLocationName}`} · ${
-                    snapshot.diagnostics.is_stale ? 'Stale cached snapshot' : 'Live telemetry'
+                    snapshot.diagnostics.is_stale
+                      ? 'Stale cached fallback'
+                      : snapshot.diagnostics.openmeteo_aq_status !== 'ok' ||
+                          snapshot.diagnostics.openmeteo_weather_status !== 'ok'
+                        ? 'Partial telemetry (retrying shortly)'
+                        : 'Live telemetry'
                   }`
                 : `Zone: ${activeLocationName}`}
             </span>
@@ -411,9 +416,11 @@ export default function OverviewPage() {
                 </ResponsiveContainer>
               </div>
             ) : (
-              <div className="h-32 rounded-lg bg-surface border border-outline-variant flex items-center justify-center p-md">
+              <div className="h-32 rounded-lg bg-surface border border-outline-variant flex items-center justify-center p-md text-center">
                 <span className="font-body text-body-sm text-on-surface-variant">
-                  Trend bars appear once regional telemetry loads.
+                  {snapshot?.diagnostics?.openmeteo_aq_status === 'rate_limited'
+                    ? 'Open-Meteo CAMS trend temporarily rate-limited; automatic retry pending.'
+                    : 'Trend bars appear once regional telemetry loads.'}
                 </span>
               </div>
             )}
@@ -433,7 +440,14 @@ export default function OverviewPage() {
               </div>
               <div className="flex flex-col min-w-0">
                 <span className="font-headline text-title-md text-on-surface tabular-nums">
-                  {snapshot?.diagnostics?.cache_hit ? 'Cached' : 'Live'}
+                  {snapshot?.diagnostics?.is_stale
+                    ? 'Stale'
+                    : snapshot?.diagnostics?.openmeteo_aq_status !== 'ok' ||
+                        snapshot?.diagnostics?.openmeteo_weather_status !== 'ok'
+                      ? 'Partial'
+                      : snapshot?.diagnostics?.cache_hit
+                        ? 'Cached'
+                        : 'Live'}
                 </span>
                 <span className="font-body text-body-sm text-on-surface-variant">Feed state</span>
               </div>

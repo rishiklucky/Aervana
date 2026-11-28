@@ -1056,4 +1056,45 @@ describe('Phase 2 & 3 Auth, Environmental Telemetry, Charts & Leaflet Map', () =
     const statusBanner = await screen.findByRole('status');
     expect(statusBanner).toHaveTextContent('Preferences saved.');
   });
+
+  it('shows honest rate-limited diagnostics instead of false Live Telemetry when Open-Meteo throttles', async () => {
+    setAuthToken('jwt-abc');
+    authApi.fetchCurrentSession.mockResolvedValue(MOCK_BUNDLE);
+    envApi.fetchCurrentEnvironment.mockResolvedValue({
+      ...MOCK_SNAPSHOT,
+      weather: {
+        ...MOCK_SNAPSHOT.weather,
+        temperature_c: null,
+        apparent_temperature_c: null,
+        humidity_pct: null,
+        wind_speed_kmh: null,
+        wind_direction_deg: null,
+        wind_compass: '—',
+        precipitation_mm: null,
+        weather_label: 'Weather telemetry unavailable',
+        measured_at: null,
+        freshness_minutes: null,
+        is_available: false,
+        hourly_forecast: [],
+      },
+      trend_24h: [],
+      trend_7d: [],
+      diagnostics: {
+        ...MOCK_SNAPSHOT.diagnostics,
+        openmeteo_aq_status: 'rate_limited',
+        openmeteo_weather_status: 'rate_limited',
+        is_stale: false,
+        cache_hit: false,
+      },
+    });
+
+    await renderApp('/air-quality');
+    expect(await screen.findByText('Partial Feed · Retrying Soon')).toBeInTheDocument();
+    expect(screen.getByText('Rate-Limited · Retrying')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Open-Meteo CAMS historical feed is temporarily rate-limited; automatic retry will restore curves shortly\./i
+      )
+    ).toBeInTheDocument();
+  });
 });

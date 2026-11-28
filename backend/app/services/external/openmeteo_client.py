@@ -81,14 +81,16 @@ class OpenMeteoClient:
             if cached and now < cached[0]:
                 return [dict(item) for item in cached[1]]
 
-        timeout = httpx.Timeout(connect=4.0, read=8.0, write=4.0, pool=4.0)
-        async with httpx.AsyncClient(timeout=timeout, transport=self.transport) as client:
-            resp = await client.get(
-                self.geocoding_url,
-                params={"name": cleaned, "count": bounded_limit, "language": "en", "format": "json"},
-            )
-            resp.raise_for_status()
-            results = resp.json().get("results") or []
+        status_code, payload = await self._get_with_retry(
+            self.geocoding_url,
+            params={"name": cleaned, "count": bounded_limit, "language": "en", "format": "json"},
+            retries=2,
+            timeout_connect=4.0,
+            timeout_read=8.0,
+        )
+        if status_code != "ok" or payload is None:
+            raise RuntimeError(f"Open-Meteo geocoding unavailable ({status_code})")
+        results = payload.get("results") or []
 
         formatted: List[dict] = []
         for item in results:
@@ -121,17 +123,37 @@ class OpenMeteoClient:
         return formatted
 
     async def _get_with_retry(
-        self, url: str, params: dict, retries: int = 2
+        self,
+        url: str,
+        params: dict,
+        retries: int = 2,
+        timeout_connect: float = 8.0,
+        timeout_read: float = 10.0,
     ) -> Tuple[str, Optional[dict]]:
-        timeout = httpx.Timeout(connect=8.0, read=10.0, write=5.0, pool=5.0)
+        timeout = httpx.Timeout(connect=timeout_connect, read=timeout_read, write=5.0, pool=5.0)
         async with httpx.AsyncClient(timeout=timeout, transport=self.transport) as client:
             for attempt in range(retries + 1):
                 try:
                     resp = await client.get(url, params=params)
                     if resp.status_code == 429:
+                        retry_after_raw = resp.headers.get("retry-after")
+                        retry_after: Optional[float] = None
+                        if retry_after_raw:
+                            try:
+                                retry_after = float(retry_after_raw)
+                            except ValueError:
+                                retry_after = None
+                        if retry_after is not None and retry_after > 5.0:
+                            return ("rate_limited", None)
+                        if attempt < retries:
+                            if self.transport is None:
+                                delay = min(1.5, max(0.4, retry_after or (0.45 * (attempt + 1))))
+                                await asyncio.sleep(delay)
+                            continue
                         return ("rate_limited", None)
                     if resp.status_code >= 500 and attempt < retries:
-                        await asyncio.sleep(0.15 * (attempt + 1))
+                        if self.transport is None:
+                            await asyncio.sleep(0.15 * (attempt + 1))
                         continue
                     if resp.status_code >= 400:
                         return ("upstream_error", None)
@@ -140,7 +162,8 @@ class OpenMeteoClient:
                     if attempt == retries:
                         logger.warning("Open-Meteo request failed (%s): %s", url, exc.__class__.__name__)
                         return ("upstream_error", None)
-                    await asyncio.sleep(0.15 * (attempt + 1))
+                    if self.transport is None:
+                        await asyncio.sleep(0.15 * (attempt + 1))
         return ("upstream_error", None)
 
     async def fetch_air_quality(self, lat: float, lon: float) -> Tuple[str, Optional[dict]]:

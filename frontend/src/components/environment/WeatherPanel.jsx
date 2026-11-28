@@ -8,12 +8,35 @@ import Card from '../common/Card';
 import MetricCard from '../common/MetricCard';
 import StatusBadge from '../common/StatusBadge';
 
-export default function WeatherPanel({ weather, temperatureUnit = 'celsius' }) {
+export default function WeatherPanel({
+  weather,
+  temperatureUnit = 'celsius',
+  weatherStatus = 'ok',
+  isStale = false,
+}) {
   if (!weather) return null;
 
   const temp = formatTemperature(weather.temperature_c, temperatureUnit);
   const feels = formatTemperature(weather.apparent_temperature_c, temperatureUnit);
   const forecast = (weather.hourly_forecast || []).slice(0, 6);
+
+  const badgeTone =
+    weather.is_available && isStale && weatherStatus !== 'ok'
+      ? 'moderate'
+      : weather.is_available
+        ? 'good'
+        : weatherStatus === 'rate_limited'
+          ? 'moderate'
+          : 'info';
+
+  const badgeLabel =
+    weather.is_available && isStale && weatherStatus !== 'ok'
+      ? 'Cached Fallback'
+      : weather.is_available
+        ? 'Open-Meteo Live'
+        : weatherStatus === 'rate_limited'
+          ? 'Rate-Limited · Retrying'
+          : 'Weather Unavailable';
 
   return (
     <Card className="flex flex-col gap-lg">
@@ -23,15 +46,14 @@ export default function WeatherPanel({ weather, temperatureUnit = 'celsius' }) {
             Weather &amp; Atmospheric Dispersion
           </h2>
           <p className="font-body text-body-sm text-on-surface-variant">
-            {weather.weather_label} · Updated {formatLocalTime(weather.measured_at)} (
-            {formatFreshness(weather.freshness_minutes)})
+            {weather.measured_at
+              ? `${weather.weather_label} · Updated ${formatLocalTime(weather.measured_at)} (${formatFreshness(weather.freshness_minutes, isStale)})`
+              : weatherStatus === 'rate_limited'
+                ? 'Open-Meteo Weather API temporarily rate-limited; retrying automatically'
+                : weather.weather_label}
           </p>
         </div>
-        <StatusBadge
-          tone={weather.is_available ? 'good' : 'info'}
-          label={weather.is_available ? 'Open-Meteo Live' : 'Weather Unavailable'}
-          showIcon={false}
-        />
+        <StatusBadge tone={badgeTone} label={badgeLabel} showIcon={false} />
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-md">

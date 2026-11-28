@@ -138,10 +138,14 @@ class OpenAQClient:
 
             valid_locations.sort(key=_sort_key, reverse=True)
             top_locations = valid_locations[: min(6, limit)]
+            semaphore = asyncio.Semaphore(3)
             latest_tasks = [
-                self._fetch_location_latest(client, loc["id"]) for loc in top_locations
+                self._fetch_location_latest(client, loc["id"], semaphore) for loc in top_locations
             ]
-            latest_results = await asyncio.gather(*latest_tasks)
+            latest_outcomes = await asyncio.gather(*latest_tasks)
+            latest_results = [rows for _, rows in latest_outcomes]
+            if top_locations and all(status_code == "rate_limited" for status_code, _ in latest_outcomes):
+                return ("rate_limited", "OpenAQ v3 rate limit reached; try again shortly.", [])
 
             stations: List[dict] = []
             now = datetime.now(timezone.utc)
@@ -219,15 +223,30 @@ class OpenAQClient:
             return ("ok", f"Retrieved {len(stations)} nearby OpenAQ v3 station(s).", stations)
 
     async def _fetch_location_latest(
-        self, client: httpx.AsyncClient, location_id: int
-    ) -> List[dict]:
-        try:
-            resp = await client.get(f"/locations/{location_id}/latest")
-            if resp.status_code == 200:
-                return resp.json().get("results") or []
-        except httpx.HTTPError:
-            pass
-        return []
+        self, client: httpx.AsyncClient, location_id: int, semaphore: asyncio.Semaphore
+    ) -> Tuple[str, List[dict]]:
+        async with semaphore:
+            for attempt in range(2):
+                try:
+                    resp = await client.get(f"/locations/{location_id}/latest")
+                    if resp.status_code == 200:
+                        return ("ok", resp.json().get("results") or [])
+                    if resp.status_code == 429:
+                        if attempt == 0 and self.transport is None:
+                            await asyncio.sleep(0.4)
+                            continue
+                        return ("rate_limited", [])
+                    if resp.status_code >= 500 and attempt == 0:
+                        if self.transport is None:
+                            await asyncio.sleep(0.2)
+                        continue
+                    return ("upstream_error", [])
+                except httpx.HTTPError:
+                    if attempt == 0 and self.transport is None:
+                        await asyncio.sleep(0.2)
+                        continue
+                    return ("upstream_error", [])
+        return ("upstream_error", [])
 
     @staticmethod
     def _build_sensor_map(sensors: List[dict]) -> Dict[int, dict]:

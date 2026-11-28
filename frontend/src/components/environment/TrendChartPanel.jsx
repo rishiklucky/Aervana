@@ -10,7 +10,12 @@ import {
 } from 'recharts';
 import Card from '../common/Card';
 
-export default function TrendChartPanel({ trend24h = [], trend7d = [] }) {
+export default function TrendChartPanel({
+  trend24h = [],
+  trend7d = [],
+  trendStatus = 'ok',
+  isStale = false,
+}) {
   const [range, setRange] = useState('24h');
   const [metric, setMetric] = useState('pm25');
 
@@ -32,6 +37,7 @@ export default function TrendChartPanel({ trend24h = [], trend7d = [] }) {
           </h2>
           <span className="font-body text-body-sm text-on-surface-variant">
             Open-Meteo CAMS historical telemetry · {metricConfig.label}
+            {isStale && hasData && trendStatus !== 'ok' ? ' (cached fallback)' : ''}
           </span>
         </div>
 
@@ -104,7 +110,9 @@ export default function TrendChartPanel({ trend24h = [], trend7d = [] }) {
       ) : (
         <div className="h-64 rounded-lg bg-surface border border-outline-variant flex items-center justify-center p-lg text-center">
           <p className="font-body text-body-sm text-on-surface-variant">
-            Historical trend curve is temporarily unavailable for this region.
+            {trendStatus === 'rate_limited'
+              ? 'Open-Meteo CAMS historical feed is temporarily rate-limited; automatic retry will restore curves shortly.'
+              : 'Historical trend curve is temporarily unavailable for this region.'}
           </p>
         </div>
       )}

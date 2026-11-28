@@ -34,6 +34,16 @@ export default function AirQualityPage() {
       ? snapshot.aqi.sub_indices[snapshot.aqi.dominant_pollutant]
       : null;
 
+  const isProviderDegraded = Boolean(
+    snapshot &&
+      (snapshot.diagnostics.openmeteo_aq_status !== 'ok' ||
+        snapshot.diagnostics.openmeteo_weather_status !== 'ok' ||
+        ['rate_limited', 'upstream_error'].includes(snapshot.diagnostics.openaq_status))
+  );
+  const ttlMinutesRemaining = snapshot?.diagnostics?.expires_at
+    ? Math.max(0, Math.round((new Date(snapshot.diagnostics.expires_at).getTime() - Date.now()) / 60000))
+    : null;
+
   return (
     <AppShell title="Air Quality Monitoring">
       {error ? (
@@ -93,6 +103,8 @@ export default function AirQualityPage() {
                   />
                   {snapshot.diagnostics.is_stale ? (
                     <StatusBadge tone="moderate" label="Cached Stale Fallback" />
+                  ) : isProviderDegraded ? (
+                    <StatusBadge tone="moderate" label="Partial Feed · Retrying Soon" />
                   ) : snapshot.diagnostics.cache_hit ? (
                     <StatusBadge tone="info" label="Cached (< 20m TTL)" showIcon={false} />
                   ) : (
@@ -121,12 +133,22 @@ export default function AirQualityPage() {
           <PollutantGrid pollutants={snapshot.pollutants} />
 
           {/* Weather Overview */}
-          <WeatherPanel weather={snapshot.weather} temperatureUnit={tempUnit} />
+          <WeatherPanel
+            weather={snapshot.weather}
+            temperatureUnit={tempUnit}
+            weatherStatus={snapshot.diagnostics.openmeteo_weather_status}
+            isStale={snapshot.diagnostics.is_stale}
+          />
 
           {/* Historical Trend Chart + React Leaflet OpenStreetMap Station Map */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-xl">
             <div className="xl:col-span-6 min-w-0">
-              <TrendChartPanel trend24h={snapshot.trend_24h} trend7d={snapshot.trend_7d} />
+              <TrendChartPanel
+                trend24h={snapshot.trend_24h}
+                trend7d={snapshot.trend_7d}
+                trendStatus={snapshot.diagnostics.openmeteo_aq_status}
+                isStale={snapshot.diagnostics.is_stale}
+              />
             </div>
             <div className="xl:col-span-6 min-w-0">
               <StationMap
@@ -148,15 +170,10 @@ export default function AirQualityPage() {
                   Data Sources, Freshness &amp; US EPA AQI Standard
                 </h2>
                 <p className="font-body text-body-sm text-on-surface-variant">
-                  OpenAQ status: {snapshot.diagnostics.openaq_status} · Cache expiry:{' '}
-                  {formatFreshness(
-                    Math.max(
-                      0,
-                      Math.round(
-                        (new Date(snapshot.diagnostics.fetched_at).getTime() - Date.now()) / -60000
-                      )
-                    )
-                  )}
+                  OpenAQ: {snapshot.diagnostics.openaq_status} · Open-Meteo AQ:{' '}
+                  {snapshot.diagnostics.openmeteo_aq_status} · Weather:{' '}
+                  {snapshot.diagnostics.openmeteo_weather_status} · Next refresh in{' '}
+                  {ttlMinutesRemaining !== null ? `${ttlMinutesRemaining}m` : 'soon'}
                 </p>
               </div>
               <Button

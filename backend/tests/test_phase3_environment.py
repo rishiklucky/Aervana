@@ -278,3 +278,296 @@ def test_invalid_location_search_and_invalid_coordinates(client) -> None:
     meth = client.get("/api/v1/meta/aqi-methodology")
     assert meth.status_code == 200
     assert "pm25" in meth.json()["breakpoints"]
+
+
+def test_partial_openmeteo_429_preserves_cached_weather_and_heals_without_20m_lockout(test_db) -> None:
+    now = datetime.now(timezone.utc)
+    now_iso = now.strftime("%Y-%m-%dT%H:00")
+    now_utc_iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def openaq_ok_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/locations"):
+            return httpx.Response(
+                200,
+                json={
+                    "results": [
+                        {
+                            "id": 201,
+                            "name": "Jubilee Hills CPCB",
+                            "locality": "Hyderabad",
+                            "country": {"name": "India"},
+                            "provider": {"name": "CPCB"},
+                            "coordinates": {"latitude": 17.43, "longitude": 78.41},
+                            "sensors": [
+                                {"id": 11, "parameter": {"name": "pm25", "units": "µg/m³", "displayName": "PM2.5"}},
+                            ],
+                        }
+                    ]
+                },
+            )
+        if request.url.path.endswith("/locations/201/latest"):
+            return httpx.Response(
+                200,
+                json={"results": [{"sensorsId": 11, "value": 48.0, "datetime": {"utc": now_utc_iso}}]},
+            )
+        return httpx.Response(404)
+
+    def om_ok_handler(request: httpx.Request) -> httpx.Response:
+        if "air-quality" in str(request.url):
+            return httpx.Response(
+                200,
+                json={
+                    "current": {
+                        "time": now_iso,
+                        "pm2_5": 45.0,
+                        "pm10": 82.0,
+                        "nitrogen_dioxide": 21.0,
+                        "sulphur_dioxide": 7.5,
+                        "ozone": 38.0,
+                        "carbon_monoxide": 520.0,
+                    },
+                    "hourly": {
+                        "time": [now_iso],
+                        "pm2_5": [45.0],
+                        "pm10": [82.0],
+                        "nitrogen_dioxide": [21.0],
+                        "ozone": [38.0],
+                    },
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "current": {
+                    "time": now_iso,
+                    "temperature_2m": 26.5,
+                    "apparent_temperature": 27.1,
+                    "relative_humidity_2m": 54,
+                    "precipitation": 0.0,
+                    "weather_code": 1,
+                    "wind_speed_10m": 11.4,
+                    "wind_direction_10m": 90.0,
+                },
+                "hourly": {
+                    "time": [now_iso],
+                    "temperature_2m": [26.5],
+                    "relative_humidity_2m": [54],
+                    "precipitation": [0.0],
+                    "wind_speed_10m": [11.4],
+                    "wind_direction_10m": [90.0],
+                },
+            },
+        )
+
+    settings = Settings(environment="test", openaq_api_key="test-key", env_cache_ttl_minutes=20)
+    aq_client = OpenAQClient(settings, transport=httpx.MockTransport(openaq_ok_handler))
+    om_ok = OpenMeteoClient(settings, transport=httpx.MockTransport(om_ok_handler))
+
+    # 1. Seed valid snapshot (OpenAQ + Open-Meteo AQ + Open-Meteo Weather)
+    seed = asyncio.run(
+        get_current_environment(
+            db=test_db,
+            settings=settings,
+            lat=17.38,
+            lon=78.46,
+            location_name="Hyderabad · Jubilee Hills",
+            openaq_client=aq_client,
+            openmeteo_client=om_ok,
+        )
+    )
+    assert seed.weather.is_available is True
+    assert len(seed.trend_24h) == 1
+    assert len(seed.trend_7d) == 1
+
+    # 2. Simulate Render scenario: OpenAQ stays OK while Open-Meteo returns 429 rate_limited
+    def om_429_handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429, headers={"Retry-After": "10"})
+
+    om_429 = OpenMeteoClient(settings, transport=httpx.MockTransport(om_429_handler))
+    partial = asyncio.run(
+        get_current_environment(
+            db=test_db,
+            settings=settings,
+            lat=17.38,
+            lon=78.46,
+            location_name="Hyderabad · Jubilee Hills",
+            force_refresh=True,
+            openaq_client=aq_client,
+            openmeteo_client=om_429,
+        )
+    )
+    assert partial.diagnostics.openaq_status == "ok"
+    assert partial.diagnostics.openmeteo_aq_status == "rate_limited"
+    assert partial.diagnostics.openmeteo_weather_status == "rate_limited"
+    assert partial.diagnostics.is_stale is True
+    assert partial.weather.is_available is True
+    assert partial.weather.temperature_c == 26.5
+    assert len(partial.trend_24h) == 1
+    assert len(partial.trend_7d) == 1
+    assert (partial.diagnostics.expires_at - partial.diagnostics.fetched_at) <= timedelta(seconds=90)
+
+    # 3. Cold-start partial failure on new zone uses 60s TTL & heals automatically after 61s
+    cold_partial = asyncio.run(
+        get_current_environment(
+            db=test_db,
+            settings=settings,
+            lat=12.97,
+            lon=77.59,
+            location_name="Bengaluru",
+            openaq_client=aq_client,
+            openmeteo_client=om_429,
+        )
+    )
+    assert cold_partial.weather.is_available is False
+    assert cold_partial.trend_24h == []
+    assert (cold_partial.diagnostics.expires_at - cold_partial.diagnostics.fetched_at) <= timedelta(seconds=90)
+
+    # Simulate legacy 20-minute poisoned expiry + 65s age -> must bypass stale broken cache and heal
+    test_db["environmental_snapshots"].update_one(
+        {"location_key": cold_partial.location_key},
+        {
+            "$set": {
+                "fetched_at": now - timedelta(seconds=65),
+                "expires_at": now + timedelta(minutes=19),
+            }
+        },
+    )
+    healed = asyncio.run(
+        get_current_environment(
+            db=test_db,
+            settings=settings,
+            lat=12.97,
+            lon=77.59,
+            location_name="Bengaluru",
+            openaq_client=aq_client,
+            openmeteo_client=om_ok,
+        )
+    )
+    assert healed.diagnostics.cache_hit is False
+    assert healed.diagnostics.openmeteo_weather_status == "ok"
+    assert healed.weather.is_available is True
+    assert len(healed.trend_24h) == 1
+
+
+def test_openmeteo_429_transient_retry_and_geocoding_retry() -> None:
+    calls = {"weather": 0, "geo": 0}
+
+    def retry_handler(request: httpx.Request) -> httpx.Response:
+        if "geocoding" in str(request.url) or "search" in str(request.url):
+            calls["geo"] += 1
+            if calls["geo"] == 1:
+                return httpx.Response(429)
+            return httpx.Response(
+                200,
+                json={"results": [{"name": "Hyderabad", "admin1": "Telangana", "country": "India", "latitude": 17.385, "longitude": 78.4867}]},
+            )
+        calls["weather"] += 1
+        if calls["weather"] == 1:
+            return httpx.Response(429)
+        return httpx.Response(200, json={"current": {"time": "2026-11-28T10:00", "temperature_2m": 25.0}})
+
+    settings = Settings(environment="test")
+    om = OpenMeteoClient(settings, transport=httpx.MockTransport(retry_handler))
+    status_code, payload = asyncio.run(om.fetch_weather(17.385, 78.4867))
+    assert status_code == "ok"
+    assert payload is not None
+    assert calls["weather"] == 2
+
+    places = asyncio.run(search_locations("Hyderabad", settings, openmeteo_client=om))
+    assert len(places) == 1
+    assert places[0]["city"] == "Hyderabad"
+    assert calls["geo"] == 2
+
+
+def test_action_plan_self_heals_when_weather_recovers(test_db) -> None:
+    from app.services.action_plan_service import get_or_create_today_plan
+    from app.models.environment import EnvironmentalSnapshotResponse
+
+    user_doc = {
+        "id": "heal-user-1",
+        "full_name": "Recovery Tester",
+        "email": "heal@example.com",
+        "active_location": {"name": "Hyderabad", "city": "Hyderabad", "country": "India", "lat": 17.38, "lon": 78.46},
+    }
+    now = datetime.now(timezone.utc)
+    settings = Settings(environment="test", gemini_api_key="")
+
+    base_payload = {
+        "location_key": "17.38_78.46",
+        "location_name": "Hyderabad",
+        "lat": 17.38,
+        "lon": 78.46,
+        "aqi": {
+            "value": 120,
+            "category": "Unhealthy for Sensitive Groups",
+            "tier": 2,
+            "severity": "sensitive",
+            "dominant_pollutant": "pm25",
+            "sub_indices": {"pm25": 120},
+            "guidance": "Limit exertion.",
+            "standard": "US EPA 2024",
+        },
+        "pollutants": [
+            {"parameter": "pm25", "display_name": "PM2.5", "value": 43.0, "unit": "µg/m³", "sub_index_aqi": 120, "category": "USG", "severity": "sensitive", "is_available": True, "is_stale": False, "measured_at": now, "freshness_minutes": 5, "source": "CPCB", "source_type": "station_measured", "description": "Fine particles"}
+        ],
+        "weather": {
+            "temperature_c": None,
+            "weather_label": "Weather telemetry unavailable",
+            "source": "Open-Meteo Weather Forecast API (CC BY 4.0)",
+            "is_available": False,
+            "hourly_forecast": [],
+        },
+        "stations": [],
+        "trend_24h": [],
+        "trend_7d": [],
+        "diagnostics": {
+            "openaq_status": "ok",
+            "openaq_message": "OK",
+            "openmeteo_aq_status": "rate_limited",
+            "openmeteo_weather_status": "rate_limited",
+            "cache_hit": False,
+            "is_stale": False,
+            "fetched_at": now,
+            "expires_at": now + timedelta(seconds=60),
+            "attributions": [],
+        },
+    }
+    degraded_snap = EnvironmentalSnapshotResponse(**base_payload)
+    plan1 = asyncio.run(
+        get_or_create_today_plan(
+            db=test_db,
+            settings=settings,
+            current_user=user_doc,
+            snapshot_override=degraded_snap,
+        )
+    )
+    assert plan1.supporting_environmental_info.temperature_c is None
+    assert plan1.data_freshness.status == "partial"
+
+    healed_payload = dict(base_payload)
+    healed_payload["weather"] = {
+        "temperature_c": 27.4,
+        "apparent_temperature_c": 28.0,
+        "humidity_pct": 52,
+        "wind_speed_kmh": 10.5,
+        "wind_direction_deg": 90.0,
+        "wind_compass": "E",
+        "precipitation_mm": 0.0,
+        "weather_code": 1,
+        "weather_label": "Mainly clear",
+        "measured_at": now,
+        "freshness_minutes": 2,
+        "source": "Open-Meteo",
+        "is_available": True,
+        "hourly_forecast": [],
+    }
+    healed_snap = EnvironmentalSnapshotResponse(**healed_payload)
+    plan2 = asyncio.run(
+        get_or_create_today_plan(
+            db=test_db,
+            settings=settings,
+            current_user=user_doc,
+            snapshot_override=healed_snap,
+        )
+    )
+    assert plan2.supporting_environmental_info.temperature_c == 27.4

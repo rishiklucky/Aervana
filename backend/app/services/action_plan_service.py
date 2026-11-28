@@ -140,7 +140,12 @@ async def get_or_create_today_plan(
     existing_doc = db["action_plans"].find_one(
         {"user_id": user_id, "plan_date": today_str, "location_key": loc_key}
     )
-    if existing_doc is not None and not force_refresh:
+    existing_status = str((existing_doc or {}).get("data_freshness", {}).get("status") or "")
+    existing_temp = (existing_doc or {}).get("supporting_environmental_info", {}).get("temperature_c")
+    needs_recovery_check = existing_doc is not None and not force_refresh and (
+        existing_status == "missing" or (existing_status == "partial" and existing_temp is None)
+    )
+    if existing_doc is not None and not force_refresh and not needs_recovery_check:
         return _serialize_plan_doc(existing_doc)
 
     # Preserve completed/skipped rule statuses when refreshing today's plan
@@ -179,6 +184,16 @@ async def get_or_create_today_plan(
             )
         except Exception:
             snapshot = None
+
+    # If auto-checking a previously degraded daily plan and telemetry has not recovered yet, keep existing plan
+    if needs_recovery_check and existing_doc is not None:
+        recovered_aqi = snapshot is not None and snapshot.aqi.value is not None
+        recovered_weather = snapshot is not None and snapshot.weather.is_available
+        improved = (existing_status == "missing" and recovered_aqi) or (
+            existing_status == "partial" and existing_temp is None and recovered_weather
+        )
+        if not improved:
+            return _serialize_plan_doc(existing_doc)
 
     effective_user = dict(current_user)
     effective_user["active_location"] = loc_obj.model_dump()

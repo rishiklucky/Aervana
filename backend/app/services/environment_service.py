@@ -245,7 +245,142 @@ async def search_locations(
 
 _ENV_L1_CACHE: Dict[Tuple[int, str], Tuple[float, dict]] = {}
 _ENV_L1_TTL_SECONDS = 120.0
+_ENV_DEGRADED_L1_TTL_SECONDS = 15.0
+_ENV_DEGRADED_TTL_SECONDS = 60
 _IN_FLIGHT_LOCKS: Dict[str, asyncio.Lock] = {}
+
+
+def _recompute_freshness_minutes(measured_at: object, now: datetime) -> Optional[int]:
+    """Return elapsed minutes since a timestamp string or datetime, or None if unavailable."""
+    if measured_at is None:
+        return None
+    dt: Optional[datetime] = None
+    if isinstance(measured_at, datetime):
+        dt = measured_at
+    elif isinstance(measured_at, str):
+        dt = parse_openmeteo_utc(measured_at)
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return max(0, int((now - dt).total_seconds() // 60))
+
+
+def _is_snapshot_degraded(payload: dict) -> bool:
+    """Detect whether a cached snapshot has failed providers, missing weather, or empty trends."""
+    diagnostics = payload.get("diagnostics") or {}
+    weather = payload.get("weather") or {}
+    return bool(
+        diagnostics.get("openmeteo_aq_status") != "ok"
+        or diagnostics.get("openmeteo_weather_status") != "ok"
+        or diagnostics.get("openaq_status") in ("upstream_error", "rate_limited")
+        or not weather.get("is_available")
+        or not payload.get("trend_24h")
+        or not payload.get("trend_7d")
+    )
+
+
+def _is_cached_snapshot_reusable(cached_doc: dict, now: datetime) -> bool:
+    """Verify TTL and force quick retry on degraded or pre-fix empty-weather cache records."""
+    expires_at = cached_doc.get("expires_at")
+    if isinstance(expires_at, datetime) and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if not (isinstance(expires_at, datetime) and expires_at > now):
+        return False
+
+    payload = cached_doc.get("payload") or {}
+    if not _is_snapshot_degraded(payload):
+        return True
+
+    fetched_at = cached_doc.get("fetched_at")
+    if isinstance(fetched_at, datetime):
+        if fetched_at.tzinfo is None:
+            fetched_at = fetched_at.replace(tzinfo=timezone.utc)
+        return (now - fetched_at) < timedelta(seconds=_ENV_DEGRADED_TTL_SECONDS)
+    return False
+
+
+def _salvage_partial_cache(
+    *,
+    cached_payload: dict,
+    now: datetime,
+    openaq_status: str,
+    openaq_msg: str,
+    om_aq_status: str,
+    enriched_station_dicts: List[dict],
+    stations: List[MonitoringStation],
+    pollutant_cards: List[PollutantReading],
+    aqi_inputs: Dict[str, Tuple[Optional[float], str]],
+    weather_dict: dict,
+    trend_24h: List[AirQualityTrendPoint],
+    trend_7d: List[AirQualityTrendPoint],
+) -> tuple[
+    str,
+    List[MonitoringStation],
+    List[PollutantReading],
+    Dict[str, Tuple[Optional[float], str]],
+    dict,
+    List[AirQualityTrendPoint],
+    List[AirQualityTrendPoint],
+    bool,
+]:
+    """Preserve prior valid cached weather, trends, pollutants, or stations on partial outages."""
+    used_stale_fallback = False
+
+    if openaq_status in ("upstream_error", "rate_limited") and not stations and cached_payload.get("stations"):
+        enriched_station_dicts = [dict(st) for st in cached_payload["stations"]]
+        stations = [MonitoringStation(**st) for st in enriched_station_dicts]
+        openaq_msg = f"{openaq_msg} Showing last cached station list."
+        used_stale_fallback = True
+
+    if om_aq_status != "ok" and cached_payload.get("pollutants"):
+        cached_by_param = {
+            p.get("parameter"): p
+            for p in cached_payload["pollutants"]
+            if isinstance(p, dict) and p.get("parameter")
+        }
+        for idx, card in enumerate(pollutant_cards):
+            if card.is_available:
+                continue
+            cached_p = cached_by_param.get(card.parameter)
+            if cached_p and cached_p.get("is_available") and cached_p.get("value") is not None:
+                updated_p = dict(cached_p)
+                updated_p["is_stale"] = True
+                recomputed = _recompute_freshness_minutes(updated_p.get("measured_at"), now)
+                if recomputed is not None:
+                    updated_p["freshness_minutes"] = recomputed
+                pollutant_cards[idx] = PollutantReading(**updated_p)
+                aqi_inputs[card.parameter] = (float(updated_p["value"]), str(updated_p["unit"]))
+                used_stale_fallback = True
+
+    cached_weather = cached_payload.get("weather")
+    if not weather_dict.get("is_available") and isinstance(cached_weather, dict) and cached_weather.get("is_available"):
+        weather_dict = dict(cached_weather)
+        recomputed_w = _recompute_freshness_minutes(weather_dict.get("measured_at"), now)
+        if recomputed_w is not None:
+            weather_dict["freshness_minutes"] = recomputed_w
+        base_label = str(weather_dict.get("weather_label") or "Weather").replace(" (cached fallback)", "")
+        weather_dict["weather_label"] = f"{base_label} (cached fallback)"
+        used_stale_fallback = True
+
+    if om_aq_status != "ok":
+        if not trend_24h and cached_payload.get("trend_24h"):
+            trend_24h = [AirQualityTrendPoint(**pt) for pt in cached_payload["trend_24h"]]
+            used_stale_fallback = True
+        if not trend_7d and cached_payload.get("trend_7d"):
+            trend_7d = [AirQualityTrendPoint(**pt) for pt in cached_payload["trend_7d"]]
+            used_stale_fallback = True
+
+    return (
+        openaq_msg,
+        stations,
+        pollutant_cards,
+        aqi_inputs,
+        weather_dict,
+        trend_24h,
+        trend_7d,
+        used_stale_fallback,
+    )
 
 
 def clear_environment_l1_cache() -> None:
@@ -348,17 +483,14 @@ async def _resolve_environment_locked(
     cached_doc: Optional[dict] = None
     if db is not None:
         cached_doc = db["environmental_snapshots"].find_one({"location_key": location_key})
-        if cached_doc and not force_refresh:
-            expires_at = cached_doc.get("expires_at")
-            if isinstance(expires_at, datetime) and expires_at.tzinfo is None:
-                expires_at = expires_at.replace(tzinfo=timezone.utc)
-            if expires_at and expires_at > now:
-                payload = dict(cached_doc["payload"])
-                payload["location_name"] = location_name
-                payload["diagnostics"]["cache_hit"] = True
-                if use_l1:
-                    _ENV_L1_CACHE[l1_key] = (monotonic() + _ENV_L1_TTL_SECONDS, payload)
-                return EnvironmentalSnapshotResponse(**payload)
+        if cached_doc and not force_refresh and _is_cached_snapshot_reusable(cached_doc, now):
+            payload = dict(cached_doc["payload"])
+            payload["location_name"] = location_name
+            payload["diagnostics"] = {**payload["diagnostics"], "cache_hit": True}
+            if use_l1:
+                l1_ttl = _ENV_DEGRADED_L1_TTL_SECONDS if _is_snapshot_degraded(payload) else _ENV_L1_TTL_SECONDS
+                _ENV_L1_CACHE[l1_key] = (monotonic() + l1_ttl, payload)
+            return EnvironmentalSnapshotResponse(**payload)
 
     # 2. Concurrent live upstream calls
     aq_client = openaq_client or OpenAQClient(settings)
@@ -388,8 +520,11 @@ async def _resolve_environment_locked(
         if cached_doc is not None:
             stale_payload = dict(cached_doc["payload"])
             stale_payload["location_name"] = location_name
-            stale_payload["diagnostics"]["cache_hit"] = True
-            stale_payload["diagnostics"]["is_stale"] = True
+            stale_payload["diagnostics"] = {
+                **stale_payload["diagnostics"],
+                "cache_hit": True,
+                "is_stale": True,
+            }
             return EnvironmentalSnapshotResponse(**stale_payload)
         raise AervanaException(
             code="UPSTREAM_ENVIRONMENTAL_UNAVAILABLE",
@@ -397,13 +532,51 @@ async def _resolve_environment_locked(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
-    # 4. Deterministic unit validation, pollutant card construction, & US EPA AQI
+    # 4. Deterministic unit validation, pollutant card construction, & partial cache recovery
     pollutant_cards, aqi_inputs = _build_pollutant_cards(enriched_station_dicts, raw_om_aq)
-    aqi_dict = calculate_overall_aqi(aqi_inputs)
     weather_dict = normalize_weather_payload(raw_om_weather)
     trend_24h, trend_7d = _build_trends(raw_om_aq)
+    used_stale_fallback = False
 
-    expires_at = now + timedelta(minutes=max(5, settings.env_cache_ttl_minutes))
+    if cached_doc is not None and isinstance(cached_doc.get("payload"), dict):
+        (
+            openaq_msg,
+            stations,
+            pollutant_cards,
+            aqi_inputs,
+            weather_dict,
+            trend_24h,
+            trend_7d,
+            used_stale_fallback,
+        ) = _salvage_partial_cache(
+            cached_payload=cached_doc["payload"],
+            now=now,
+            openaq_status=openaq_status,
+            openaq_msg=openaq_msg,
+            om_aq_status=om_aq_status,
+            enriched_station_dicts=enriched_station_dicts,
+            stations=stations,
+            pollutant_cards=pollutant_cards,
+            aqi_inputs=aqi_inputs,
+            weather_dict=weather_dict,
+            trend_24h=trend_24h,
+            trend_7d=trend_7d,
+        )
+
+    aqi_dict = calculate_overall_aqi(aqi_inputs)
+    is_degraded = (
+        om_aq_status != "ok"
+        or om_weather_status != "ok"
+        or openaq_status in ("upstream_error", "rate_limited")
+        or not weather_dict.get("is_available")
+    )
+    expires_at = now + (
+        timedelta(seconds=_ENV_DEGRADED_TTL_SECONDS)
+        if is_degraded
+        else timedelta(minutes=max(5, settings.env_cache_ttl_minutes))
+    )
+    l1_ttl = _ENV_DEGRADED_L1_TTL_SECONDS if is_degraded else _ENV_L1_TTL_SECONDS
+
     attributions = ["Open-Meteo Air Quality & Weather (CC BY 4.0)"]
     if stations:
         attributions.insert(0, "OpenAQ API v3 Monitoring Stations")
@@ -426,7 +599,7 @@ async def _resolve_environment_locked(
             openmeteo_aq_status=om_aq_status,
             openmeteo_weather_status=om_weather_status,
             cache_hit=False,
-            is_stale=False,
+            is_stale=used_stale_fallback,
             fetched_at=now,
             expires_at=expires_at,
             attributions=attributions,
@@ -450,7 +623,7 @@ async def _resolve_environment_locked(
             if len(_ENV_L1_CACHE) >= 128:
                 oldest_key = min(_ENV_L1_CACHE, key=lambda k: _ENV_L1_CACHE[k][0])
                 _ENV_L1_CACHE.pop(oldest_key, None)
-            _ENV_L1_CACHE[l1_key] = (monotonic() + _ENV_L1_TTL_SECONDS, serialized_payload)
+            _ENV_L1_CACHE[l1_key] = (monotonic() + l1_ttl, serialized_payload)
 
     return snapshot
 
