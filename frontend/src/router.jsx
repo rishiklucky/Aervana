@@ -1,5 +1,6 @@
 import { Suspense, lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
+import { GuestOnlyRoute, ProtectedRoute } from './components/auth/ProtectedRoute';
 
 const LandingPage = lazy(() => import('./pages/LandingPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
@@ -28,28 +29,27 @@ export default function AppRouter() {
     <Suspense fallback={<RouteLoader />}>
       <Routes>
         <Route path="/" element={<LandingPage />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-        <Route path="/onboarding" element={<OnboardingPage />} />
 
-        <Route path="/dashboard" element={<OverviewPage />} />
-        <Route path="/overview" element={<Navigate to="/dashboard" replace />} />
+        <Route element={<GuestOnlyRoute />}>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+        </Route>
 
-        <Route path="/air-quality" element={<AirQualityPage />} />
-
-        <Route path="/my-plan" element={<DailyActionPlanPage />} />
-        <Route path="/action-plan" element={<Navigate to="/my-plan" replace />} />
-
-        <Route path="/ai-assistant" element={<AiAssistantPage />} />
-        <Route path="/ai" element={<Navigate to="/ai-assistant" replace />} />
-
-        <Route path="/impact-simulator" element={<ImpactSimulatorPage />} />
-        <Route path="/simulator" element={<Navigate to="/impact-simulator" replace />} />
-
-        <Route path="/community" element={<CommunityPage />} />
-
-        <Route path="/settings" element={<ProfileSettingsPage />} />
-        <Route path="/profile" element={<Navigate to="/settings" replace />} />
+        <Route element={<ProtectedRoute />}>
+          <Route path="/onboarding" element={<OnboardingPage />} />
+          <Route path="/dashboard" element={<OverviewPage />} />
+          <Route path="/overview" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/air-quality" element={<AirQualityPage />} />
+          <Route path="/my-plan" element={<DailyActionPlanPage />} />
+          <Route path="/action-plan" element={<Navigate to="/my-plan" replace />} />
+          <Route path="/ai-assistant" element={<AiAssistantPage />} />
+          <Route path="/ai" element={<Navigate to="/ai-assistant" replace />} />
+          <Route path="/impact-simulator" element={<ImpactSimulatorPage />} />
+          <Route path="/simulator" element={<Navigate to="/impact-simulator" replace />} />
+          <Route path="/community" element={<CommunityPage />} />
+          <Route path="/settings" element={<ProfileSettingsPage />} />
+          <Route path="/profile" element={<Navigate to="/settings" replace />} />
+        </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

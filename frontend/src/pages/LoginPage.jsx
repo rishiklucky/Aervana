@@ -1,29 +1,47 @@
-import { ArrowRight, Lock, Mail } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import BackendStatusPill from '../components/common/BackendStatusPill';
 import BrandLogo from '../components/common/BrandLogo';
 import Button from '../components/common/Button';
 import Card from '../components/common/Card';
 import InputField from '../components/common/InputField';
-import { useAppSession } from '../context/AppSessionContext';
+import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const { updateProfile } = useAppSession();
-  const [email, setEmail] = useState('rishik@example.com');
+  const location = useLocation();
+  const { login, authNotice, clearAuthNotice } = useAuth();
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (event) => {
+  const redirectTo = location.state?.from?.pathname;
+
+  const handleSubmit = async (event) => {
     event.preventDefault();
-    if (!email.trim() || !password.trim()) {
-      setError('Enter both your email and password to preview sign-in.');
+    clearAuthNotice();
+    if (!email.trim() || !password) {
+      setError('Enter your email address and password.');
       return;
     }
+
     setError('');
-    updateProfile({ email: email.trim() });
-    navigate('/dashboard');
+    setSubmitting(true);
+    try {
+      const bundle = await login({ email: email.trim(), password });
+      if (!bundle.user.onboarding_completed) {
+        navigate('/onboarding', { replace: true });
+      } else {
+        navigate(redirectTo || '/dashboard', { replace: true });
+      }
+    } catch (err) {
+      setError(err?.message || 'Unable to sign in. Please check your credentials.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -39,9 +57,27 @@ export default function LoginPage() {
             <span className="font-label text-label-md text-secondary">Welcome back</span>
             <h1 className="font-headline text-headline-lg text-on-surface">Sign in to Aervana</h1>
             <p className="font-body text-body-md text-on-surface-variant">
-              Access your neighborhood air insights, daily routines, and impact logs.
+              Access your neighborhood air insights, family profile, and personalized routines.
             </p>
           </div>
+
+          {authNotice ? (
+            <div
+              role="status"
+              className="p-md rounded-md bg-soft-amber/15 border border-soft-amber/40 font-body text-body-sm text-on-surface"
+            >
+              {authNotice}
+            </div>
+          ) : null}
+
+          {error ? (
+            <div
+              role="alert"
+              className="p-md rounded-md bg-critical-red/15 border border-critical-red/40 font-body text-body-sm text-on-surface"
+            >
+              {error}
+            </div>
+          ) : null}
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-md" noValidate>
             <InputField
@@ -53,36 +89,41 @@ export default function LoginPage() {
               placeholder="name@example.com"
               autoComplete="email"
             />
-            <InputField
-              label="Password"
-              type="password"
-              icon={Lock}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter password"
-              autoComplete="current-password"
-              error={error}
-            />
 
-            <Button type="submit" variant="primary" size="lg" className="w-full mt-xs">
-              <span>Continue to Dashboard</span>
+            <div className="flex flex-col gap-xs">
+              <div className="relative">
+                <InputField
+                  label="Password"
+                  type={showPassword ? 'text' : 'password'}
+                  icon={Lock}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter password"
+                  autoComplete="current-password"
+                  className="pr-0"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2 bottom-0.5 w-10 h-10 inline-flex items-center justify-center rounded text-on-surface-variant hover:text-primary"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <Button type="submit" variant="primary" size="lg" disabled={submitting} className="w-full mt-xs">
+              <span>{submitting ? 'Signing in...' : 'Sign In'}</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Button>
           </form>
 
-          <div className="pt-md border-t border-outline-variant flex flex-col gap-sm text-center">
-            <p className="font-body text-body-sm text-on-surface-variant">
-              Phase 1 UI foundation: authentication API wiring activates in the next backend phase.
-            </p>
-            <div className="flex items-center justify-center gap-md font-label text-label-md">
-              <Link to="/register" className="text-secondary hover:text-primary">
-                Create an account
-              </Link>
-              <span className="text-outline-variant">·</span>
-              <Link to="/dashboard" className="text-primary hover:text-secondary">
-                Skip to Workspace
-              </Link>
-            </div>
+          <div className="pt-md border-t border-outline-variant flex items-center justify-center gap-md font-label text-label-md flex-wrap">
+            <span className="text-on-surface-variant">New to Aervana?</span>
+            <Link to="/register" className="text-secondary hover:text-primary">
+              Create an account
+            </Link>
           </div>
         </Card>
       </main>

@@ -1,8 +1,18 @@
-import { NavLink } from 'react-router-dom';
+import { LogOut } from 'lucide-react';
+import { NavLink, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import BrandLogo from '../common/BrandLogo';
 import { PRIMARY_NAV_ITEMS, SECONDARY_NAV_ITEMS } from './navItems';
 
 export default function Sidebar() {
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login');
+  };
+
   return (
     <>
       {/* Tablet Compact Rail (768px - 1023px) */}
@@ -45,7 +55,7 @@ export default function Sidebar() {
           </nav>
         </div>
 
-        <nav className="flex flex-col items-center gap-xs w-full" aria-label="Tablet Utilities">
+        <div className="flex flex-col items-center gap-xs w-full">
           {SECONDARY_NAV_ITEMS.map(({ label, to, icon: Icon }) => (
             <NavLink
               key={to}
@@ -57,7 +67,16 @@ export default function Sidebar() {
               <Icon className="w-5 h-5" aria-hidden="true" />
             </NavLink>
           ))}
-        </nav>
+          <button
+            type="button"
+            onClick={handleLogout}
+            title="Sign Out"
+            aria-label="Sign Out"
+            className="w-11 h-11 rounded-md flex items-center justify-center text-on-surface-variant hover:bg-warning-orange/15 hover:text-on-surface transition-colors duration-state-change"
+          >
+            <LogOut className="w-5 h-5" aria-hidden="true" />
+          </button>
+        </div>
       </aside>
 
       {/* Desktop Full Sidebar (1024px+) */}
@@ -112,6 +131,14 @@ export default function Sidebar() {
                 <span className="truncate">{label}</span>
               </NavLink>
             ))}
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex items-center gap-md px-md py-sm rounded-md font-label text-label-md text-on-surface-variant hover:bg-warning-orange/15 hover:text-on-surface transition-colors duration-state-change text-left"
+            >
+              <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Sign Out</span>
+            </button>
           </div>
         </div>
 
@@ -120,7 +147,7 @@ export default function Sidebar() {
             Sample environmental data
           </span>
           <span className="font-body text-body-sm text-on-surface-variant">
-            Phase 1 UI foundation. US EPA AQI &amp; live API telemetry connect in Phase 2.
+            Account &amp; family context persisted. Live air telemetry connects in Phase 3.
           </span>
         </div>
       </aside>

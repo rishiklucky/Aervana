@@ -23,7 +23,8 @@ import MetricCard from '../components/common/MetricCard';
 import PlaceholderNotice from '../components/common/PlaceholderNotice';
 import StatusBadge from '../components/common/StatusBadge';
 import AppShell from '../components/layout/AppShell';
-import { useAppSession } from '../context/AppSessionContext';
+import { useAuth } from '../context/AuthContext';
+import { AGE_GROUP_OPTIONS, formatOptionLabel } from '../utils/profileOptions';
 
 const WEEKLY_SAMPLE = [
   { day: 'Mon', aqi: 96, color: '#E9AA4A' },
@@ -75,8 +76,17 @@ const INITIAL_PREVIEW_TASKS = [
 ];
 
 export default function OverviewPage() {
-  const { profile } = useAppSession();
+  const { user, familyProfile, preferences } = useAuth();
   const [tasks, setTasks] = useState(INITIAL_PREVIEW_TASKS);
+
+  const displayName = user?.full_name?.split(' ')[0] || 'Friend';
+  const activeLocationName = user?.active_location?.name || 'South Delhi · Hauz Khas';
+  const isFahrenheit = preferences?.temperature_unit === 'fahrenheit';
+  const tempDisplay = isFahrenheit ? '57.6' : '14.2';
+  const tempUnit = isFahrenheit ? '°F' : '°C';
+  const activeGroups = familyProfile?.age_groups?.length
+    ? familyProfile.age_groups
+    : ['children', 'older_adults'];
 
   const completedCount = tasks.filter((t) => t.done).length;
   const toggleTask = (id) => {
@@ -84,11 +94,11 @@ export default function OverviewPage() {
   };
 
   return (
-    <AppShell title={`Good morning, ${profile.fullName || 'Rishik'}!`}>
+    <AppShell title={`Good morning, ${displayName}!`}>
       <PlaceholderNotice
-        phaseLabel="Phase 1 Preview"
-        title="Overview Workspace Placeholder"
-        description="Illustrative sample readings shown below. Live OpenAQ v3 & Open-Meteo telemetry connects in Phase 2, and dynamic Python/Gemini plans activate in Phases 3–4."
+        phaseLabel="Phase 2 Auth Active"
+        title="Personalized Household Workspace"
+        description="Your account, location, family profile, and preferences are now persisted in MongoDB. Live OpenAQ v3 & Open-Meteo environmental telemetry connects in Phase 3."
       />
 
       {/* Hero Environmental Card */}
@@ -101,7 +111,7 @@ export default function OverviewPage() {
           <div className="flex flex-wrap items-center gap-sm">
             <StatusBadge tone="sensitive" label="Unhealthy for Sensitive Groups" />
             <span className="font-body text-body-sm text-on-surface-variant">
-              Sample environmental data · Station: {profile.location.name}
+              Sample environmental data · Station: {activeLocationName}
             </span>
           </div>
 
@@ -118,7 +128,8 @@ export default function OverviewPage() {
           </div>
 
           <p className="font-body text-body-md text-on-surface-variant max-w-prose">
-            Morning winter inversion is trapping fine particulates near ground level. Keep indoor purifiers active and reschedule vigorous outdoor exercise for mid-afternoon.
+            Morning winter inversion is trapping fine particulates near ground level. Tailored for your{' '}
+            {familyProfile?.family_size || 1}-member household ({familyProfile?.indoor_air_purifier?.available ? 'HEPA purifier ready' : 'natural ventilation focus'}).
           </p>
         </div>
 
@@ -161,8 +172,8 @@ export default function OverviewPage() {
         />
         <MetricCard
           label="Temperature"
-          value="14.2"
-          unit="°C"
+          value={tempDisplay}
+          unit={tempUnit}
           icon={Thermometer}
           iconTone="text-information-blue"
         />
@@ -236,36 +247,34 @@ export default function OverviewPage() {
               <span className="font-title text-title-md">AI Environmental Insight</span>
             </div>
             <p className="font-body text-body-md text-on-surface">
-              “Outdoor pollution is elevated this morning. Consider moving strenuous outdoor activities to 3:00 PM when local measurements indicate stronger wind dispersion.”
+              “Outdoor pollution is elevated this morning in {activeLocationName}. Consider moving strenuous outdoor activities to 3:00 PM when wind dispersion improves.”
             </p>
           </Card>
 
           <Card className="flex flex-col gap-md">
-            <h2 className="font-title text-title-lg text-on-surface">Family Protection</h2>
+            <div className="flex items-center justify-between gap-sm">
+              <h2 className="font-title text-title-lg text-on-surface">Family Protection</h2>
+              <Button to="/settings" variant="ghost" size="sm">
+                Edit
+              </Button>
+            </div>
             <div className="flex flex-col gap-sm">
-              <div className="p-md rounded-md bg-surface border border-outline-variant flex items-center justify-between gap-sm flex-wrap">
-                <div className="flex flex-col min-w-0">
-                  <span className="font-title text-title-md text-on-surface">
-                    Children (Ages 6–10)
-                  </span>
-                  <span className="font-body text-body-sm text-on-surface-variant">
-                    Prefer indoor play until 2:00 PM
-                  </span>
+              {activeGroups.slice(0, 3).map((groupKey) => (
+                <div
+                  key={groupKey}
+                  className="p-md rounded-md bg-surface border border-outline-variant flex items-center justify-between gap-sm flex-wrap"
+                >
+                  <div className="flex flex-col min-w-0">
+                    <span className="font-title text-title-md text-on-surface">
+                      {formatOptionLabel(AGE_GROUP_OPTIONS, groupKey)}
+                    </span>
+                    <span className="font-body text-body-sm text-on-surface-variant">
+                      Prefer cleaner afternoon outdoor windows (2:00–4:00 PM)
+                    </span>
+                  </div>
+                  <StatusBadge tone="sensitive" label="Active Group" showIcon={false} />
                 </div>
-                <StatusBadge tone="sensitive" label="Precaution" showIcon={false} />
-              </div>
-
-              <div className="p-md rounded-md bg-surface border border-outline-variant flex items-center justify-between gap-sm flex-wrap">
-                <div className="flex flex-col min-w-0">
-                  <span className="font-title text-title-md text-on-surface">
-                    Older Adults (65+)
-                  </span>
-                  <span className="font-body text-body-sm text-on-surface-variant">
-                    Avoid brisk morning walks near arterial roads
-                  </span>
-                </div>
-                <StatusBadge tone="sensitive" label="Precaution" showIcon={false} />
-              </div>
+              ))}
             </div>
           </Card>
 

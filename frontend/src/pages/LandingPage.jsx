@@ -15,8 +15,11 @@ import BrandLogo from '../components/common/BrandLogo';
 import Button from '../components/common/Button';
 import Card from '../components/common/Card';
 import StatusBadge from '../components/common/StatusBadge';
+import { useAuth } from '../context/AuthContext';
 
 export default function LandingPage() {
+  const { isAuthenticated, user, logout } = useAuth();
+
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface">
       {/* Sticky Glassmorphic Marketing Header */}
@@ -52,15 +55,32 @@ export default function LandingPage() {
           </nav>
 
           <div className="flex items-center gap-sm sm:gap-md">
-            <Link
-              to="/login"
-              className="hidden sm:inline-flex min-h-[44px] items-center px-md py-sm rounded font-label text-label-lg text-primary hover:bg-primary-container transition-colors duration-state-change"
-            >
-              Sign In
-            </Link>
-            <Button to="/dashboard" size="sm" className="sm:min-h-[44px] sm:px-lg">
-              <span>Explore Air Quality</span>
-            </Button>
+            {isAuthenticated ? (
+              <>
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="hidden sm:inline-flex min-h-[44px] items-center px-md py-sm rounded font-label text-label-lg text-on-surface-variant hover:text-primary transition-colors duration-state-change"
+                >
+                  Sign Out
+                </button>
+                <Button to="/dashboard" size="sm" className="sm:min-h-[44px] sm:px-lg">
+                  <span>Open Dashboard</span>
+                </Button>
+              </>
+            ) : (
+              <>
+                <Link
+                  to="/login"
+                  className="hidden sm:inline-flex min-h-[44px] items-center px-md py-sm rounded font-label text-label-lg text-primary hover:bg-primary-container transition-colors duration-state-change"
+                >
+                  Sign In
+                </Link>
+                <Button to="/register" size="sm" className="sm:min-h-[44px] sm:px-lg">
+                  <span>Get Started</span>
+                </Button>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -85,13 +105,33 @@ export default function LandingPage() {
               </p>
 
               <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-md pt-xs">
-                <Button to="/register" variant="primary" size="lg">
-                  <span>Get Started Free</span>
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </Button>
-                <Button to="/dashboard" variant="secondary" size="lg">
-                  <span>Open App Workspace</span>
-                </Button>
+                {isAuthenticated ? (
+                  <>
+                    <Button
+                      to={user?.onboarding_completed ? '/dashboard' : '/onboarding'}
+                      variant="primary"
+                      size="lg"
+                    >
+                      <span>
+                        {user?.onboarding_completed ? 'Go to Dashboard' : 'Complete Setup'}
+                      </span>
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </Button>
+                    <Button to="/settings" variant="secondary" size="lg">
+                      <span>Manage Family Profile</span>
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button to="/register" variant="primary" size="lg">
+                      <span>Get Started Free</span>
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </Button>
+                    <Button to="/login" variant="secondary" size="lg">
+                      <span>Sign In to Workspace</span>
+                    </Button>
+                  </>
+                )}
               </div>
 
               <p className="font-body text-body-sm text-on-surface-variant">
@@ -356,9 +396,9 @@ export default function LandingPage() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-md">
-              <Button to="/onboarding" variant="secondary" size="lg">
+              <Button to={isAuthenticated ? '/onboarding' : '/register'} variant="secondary" size="lg">
                 <CheckCircle2 className="w-4 h-4 text-secondary" aria-hidden="true" />
-                <span>Start Household Setup</span>
+                <span>{isAuthenticated ? 'Update Household Setup' : 'Create Household Account'}</span>
               </Button>
             </div>
           </div>

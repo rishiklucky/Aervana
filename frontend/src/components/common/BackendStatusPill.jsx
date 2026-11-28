@@ -1,8 +1,8 @@
 import { RefreshCw, Wifi, WifiOff } from 'lucide-react';
-import { useAppSession } from '../../context/AppSessionContext';
+import { useAuth } from '../../context/AuthContext';
 
 export default function BackendStatusPill({ showAction = false }) {
-  const { backendState, refreshBackendStatus } = useAppSession();
+  const { backendState, refreshBackendStatus } = useAuth();
   const isConnected = backendState.status === 'connected';
   const isChecking = backendState.status === 'checking';
 

@@ -5,7 +5,7 @@ import Card from '../components/common/Card';
 import PlaceholderNotice from '../components/common/PlaceholderNotice';
 import StatusBadge from '../components/common/StatusBadge';
 import AppShell from '../components/layout/AppShell';
-import { useAppSession } from '../context/AppSessionContext';
+import { useAuth } from '../context/AuthContext';
 
 const CONVERSATIONS = [
   'Morning outdoor exercise window',
@@ -20,12 +20,14 @@ const SUGGESTED_PROMPTS = [
 ];
 
 export default function AiAssistantPage() {
-  const { profile } = useAppSession();
+  const { user } = useAuth();
   const [activeTopic, setActiveTopic] = useState(CONVERSATIONS[0]);
   const [inputValue, setInputValue] = useState('');
   const [userMessages, setUserMessages] = useState([
     'Is it a good time for outdoor exercise?',
   ]);
+
+  const activeLocationName = user?.active_location?.name || 'South Delhi · Hauz Khas';
 
   const handleSubmit = (event) => {
     event.preventDefault();
@@ -38,9 +40,9 @@ export default function AiAssistantPage() {
   return (
     <AppShell title="Your Personal Air Quality Assistant">
       <PlaceholderNotice
-        phaseLabel="Phase 1 Preview"
-        title="AI Assistant Workspace Placeholder"
-        description="Structured response card and chat workspace ready. Grounded Google Gemini synthesis backed by live Python telemetry activates in Phase 4."
+        phaseLabel="Gemini Integration Next"
+        title="AI Assistant Workspace Preview"
+        description="Structured response card and chat workspace ready. Grounded Google Gemini synthesis backed by live Python telemetry activates in upcoming phases."
       />
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-xl items-start">
@@ -110,7 +112,7 @@ export default function AiAssistantPage() {
                   Current environmental context
                 </span>
                 <p className="font-body text-body-sm text-on-surface-variant">
-                  {profile.location.name} sample AQI is 138 (Unhealthy for Sensitive Groups) with PM2.5 at 50.4 µg/m³ and light 6.5 km/h winds.
+                  {activeLocationName} sample AQI is 138 (Unhealthy for Sensitive Groups) with PM2.5 at 50.4 µg/m³ and light 6.5 km/h winds.
                 </p>
               </div>
 
@@ -134,7 +136,7 @@ export default function AiAssistantPage() {
                   Source: Sample Station · 06:05 AM
                 </span>
                 <span className="font-label text-label-sm text-on-surface-variant">
-                  Phase 1 sample preview
+                  Sample preview
                 </span>
               </footer>
             </article>
@@ -147,7 +149,7 @@ export default function AiAssistantPage() {
                 </div>
                 <div className="self-start max-w-lg bg-surface border border-outline-variant rounded-xl px-lg py-md">
                   <p className="font-body text-body-sm text-on-surface-variant">
-                    Preview mode: live Gemini responses grounded in your real environmental snapshot activate in Phase 4.
+                    Preview mode: live Gemini responses grounded in your real environmental snapshot activate in the AI phase.
                   </p>
                 </div>
               </div>

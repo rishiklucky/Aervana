@@ -13,7 +13,7 @@ import Card from '../components/common/Card';
 import PlaceholderNotice from '../components/common/PlaceholderNotice';
 import StatusBadge from '../components/common/StatusBadge';
 import AppShell from '../components/layout/AppShell';
-import { useAppSession } from '../context/AppSessionContext';
+import { useAuth } from '../context/AuthContext';
 
 const POLLUTANTS = [
   {
@@ -94,16 +94,17 @@ const TREND_7D = [
 ];
 
 export default function AirQualityPage() {
-  const { profile } = useAppSession();
+  const { user } = useAuth();
   const [range, setRange] = useState('24h');
   const chartData = range === '24h' ? TREND_24H : TREND_7D;
+  const activeLocationName = user?.active_location?.name || 'South Delhi · Hauz Khas';
 
   return (
     <AppShell title="Air Quality Monitoring">
       <PlaceholderNotice
-        phaseLabel="Phase 1 Preview"
-        title="Air Quality & Station Map Placeholder"
-        description="Pollutant cards, Recharts trend container, and station placeholders follow Stitch layouts. Live OpenAQ v3, Open-Meteo, and React Leaflet OpenStreetMap maps connect in Phase 2."
+        phaseLabel="Environmental Telemetry Next"
+        title="Air Quality & Station Map Preview"
+        description="Live OpenAQ v3 station telemetry, Open-Meteo forecasts, and React Leaflet OpenStreetMap maps connect in Phase 3."
       />
 
       {/* AQI Summary Banner */}
@@ -121,7 +122,7 @@ export default function AirQualityPage() {
               <StatusBadge tone="info" label="Calculated AQI" showIcon={false} />
             </div>
             <p className="font-body text-body-md text-on-surface-variant">
-              Dominant pollutant: PM2.5 · Station: {profile.location.name} (Sample) · Freshness: 5 min ago
+              Dominant pollutant: PM2.5 · Station: {activeLocationName} (Sample) · Freshness: 5 min ago
             </p>
           </div>
         </div>
@@ -233,7 +234,7 @@ export default function AirQualityPage() {
             <div>
               <h2 className="font-title text-title-lg text-on-surface">Nearby Monitoring Stations</h2>
               <span className="font-body text-body-sm text-on-surface-variant">
-                React Leaflet + OpenStreetMap view activates in Phase 2
+                React Leaflet + OpenStreetMap view activates with OpenAQ integration
               </span>
             </div>
             <StatusBadge tone="sample" label="Sample Map" showIcon={false} />
@@ -262,7 +263,7 @@ export default function AirQualityPage() {
               </span>
             </div>
             <span className="relative font-body text-body-sm text-on-surface-variant bg-surface-container-lowest/90 border border-outline-variant rounded-md px-md py-xs self-start">
-              Interactive station markers &amp; OpenAQ v3 radius lookup ready for Phase 2.
+              Interactive station markers &amp; OpenAQ v3 radius lookup ready for upcoming phase.
             </span>
           </div>
 

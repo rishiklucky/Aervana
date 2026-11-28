@@ -1,27 +1,40 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Card from '../components/common/Card';
 import PlaceholderNotice from '../components/common/PlaceholderNotice';
 import StatusBadge from '../components/common/StatusBadge';
 import AppShell from '../components/layout/AppShell';
+import { useAuth } from '../context/AuthContext';
 
 const BASE_MODES = [
-  { label: 'Petrol car (0.192 kg CO₂/km)', factor: 0.192 },
-  { label: 'Diesel car (0.171 kg CO₂/km)', factor: 0.171 },
-  { label: 'Electric vehicle (0.065 kg CO₂/km)', factor: 0.065 },
+  { key: 'petrol_car', label: 'Petrol car (0.192 kg CO₂/km)', factor: 0.192 },
+  { key: 'diesel_car', label: 'Diesel car (0.171 kg CO₂/km)', factor: 0.171 },
+  { key: 'electric_vehicle', label: 'Electric vehicle (0.065 kg CO₂/km)', factor: 0.065 },
 ];
 
 const ALT_MODES = [
-  { label: 'Public transport / Metro (0.035 kg CO₂/km)', factor: 0.035 },
-  { label: 'Carpooling (2 people · 0.096 kg CO₂/km)', factor: 0.096 },
-  { label: 'Electric vehicle (0.065 kg CO₂/km)', factor: 0.065 },
-  { label: 'Cycling or walking (0 kg CO₂/km)', factor: 0 },
+  { key: 'metro_transit', label: 'Public transport / Metro (0.035 kg CO₂/km)', factor: 0.035 },
+  { key: 'carpool', label: 'Carpooling (2 people · 0.096 kg CO₂/km)', factor: 0.096 },
+  { key: 'electric_vehicle', label: 'Electric vehicle (0.065 kg CO₂/km)', factor: 0.065 },
+  { key: 'bicycle_walk', label: 'Cycling or walking (0 kg CO₂/km)', factor: 0 },
 ];
 
 export default function ImpactSimulatorPage() {
+  const { familyProfile } = useAuth();
   const [baseFactor, setBaseFactor] = useState(0.192);
   const [altFactor, setAltFactor] = useState(0.035);
   const [distanceKm, setDistanceKm] = useState(18);
   const [daysPerWeek, setDaysPerWeek] = useState(5);
+
+  useEffect(() => {
+    if (familyProfile?.daily_commute) {
+      const dist = Math.round(familyProfile.daily_commute.distance_km || 18);
+      const days = familyProfile.daily_commute.days_per_week || 5;
+      if (dist >= 2 && dist <= 60) setDistanceKm(dist);
+      if (days >= 1 && days <= 7) setDaysPerWeek(days);
+      const matchedBase = BASE_MODES.find((m) => m.key === familyProfile.transportation_preference);
+      if (matchedBase) setBaseFactor(matchedBase.factor);
+    }
+  }, [familyProfile]);
 
   const weeklyBase = baseFactor * distanceKm * daysPerWeek;
   const weeklyAlt = altFactor * distanceKm * daysPerWeek;
@@ -35,9 +48,9 @@ export default function ImpactSimulatorPage() {
   return (
     <AppShell title="Environmental Impact Simulator">
       <PlaceholderNotice
-        phaseLabel="Phase 1 Preview"
-        title="Impact Simulator Placeholder"
-        description="Live client-side preview using documented DEFRA / US EPA emission factors. Backend calculation persistence and history tracking arrive in Phase 5."
+        phaseLabel="Impact Persistence Next"
+        title="Impact Simulator Preview"
+        description="Initialized from your saved commute preferences using documented DEFRA / US EPA emission factors. Backend history persistence activates in a later phase."
       />
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-xl items-start">

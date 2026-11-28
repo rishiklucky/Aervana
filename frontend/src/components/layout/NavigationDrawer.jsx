@@ -1,11 +1,15 @@
-import { X } from 'lucide-react';
+import { LogOut, X } from 'lucide-react';
 import { useEffect } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import BackendStatusPill from '../common/BackendStatusPill';
 import BrandLogo from '../common/BrandLogo';
 import { PRIMARY_NAV_ITEMS, SECONDARY_NAV_ITEMS } from './navItems';
 
 export default function NavigationDrawer({ open, onClose }) {
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+
   useEffect(() => {
     if (!open) return undefined;
     const handleKeyDown = (event) => {
@@ -16,6 +20,12 @@ export default function NavigationDrawer({ open, onClose }) {
   }, [open, onClose]);
 
   if (!open) return null;
+
+  const handleLogout = async () => {
+    await logout();
+    onClose();
+    navigate('/login');
+  };
 
   return (
     <div
@@ -76,13 +86,21 @@ export default function NavigationDrawer({ open, onClose }) {
                 <span>{label}</span>
               </NavLink>
             ))}
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="min-h-[44px] flex items-center gap-md px-md py-sm rounded-md font-label text-label-md text-on-surface-variant hover:bg-warning-orange/15 hover:text-on-surface text-left"
+            >
+              <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Sign Out</span>
+            </button>
           </div>
         </div>
 
         <div className="pt-md border-t border-outline-variant flex flex-col gap-sm">
           <BackendStatusPill showAction />
           <p className="font-body text-body-sm text-on-surface-variant">
-            Phase 1 UI foundation. Illustrative sample figures shown.
+            Account &amp; family context connected to MongoDB Atlas.
           </p>
         </div>
       </div>

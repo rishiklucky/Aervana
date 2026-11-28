@@ -1,4 +1,4 @@
-"""MongoDB Atlas M0 connection manager using PyMongo."""
+"""MongoDB Atlas M0 connection manager and FastAPI dependency provider."""
 
 import logging
 from typing import Optional
@@ -8,6 +8,7 @@ from pymongo.database import Database
 from pymongo.errors import PyMongoError
 
 from app.core.config import Settings
+from app.core.exceptions import AervanaException
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +51,10 @@ class DatabaseManager:
     def ensure_indexes(self, db: Database) -> None:
         """Create idempotent indexes aligned with MongoDB Atlas M0 guidelines."""
         db["users"].create_index([("email", ASCENDING)], unique=True)
-        db["household_profiles"].create_index([("user_id", ASCENDING)], unique=True)
+        db["family_profiles"].create_index([("user_id", ASCENDING)], unique=True)
+        db["preferences"].create_index([("user_id", ASCENDING)], unique=True)
+        db["revoked_tokens"].create_index([("jti", ASCENDING)], unique=True)
+        db["revoked_tokens"].create_index([("expires_at", ASCENDING)], expireAfterSeconds=0)
         db["environmental_snapshots"].create_index(
             [("location_key", ASCENDING), ("fetched_at", DESCENDING)]
         )
@@ -87,6 +91,12 @@ class DatabaseManager:
         """Return active PyMongo Database instance when connected."""
         return self._db
 
+    def set_test_database(self, db: Database) -> None:
+        """Inject an isolated test database during automated tests."""
+        self._configured = True
+        self._db = db
+        self.ensure_indexes(db)
+
     def close(self) -> None:
         """Close PyMongo client cleanly on application shutdown."""
         if self._client is not None:
@@ -96,3 +106,15 @@ class DatabaseManager:
 
 
 db_manager = DatabaseManager()
+
+
+def get_db() -> Database:
+    """FastAPI dependency returning an active MongoDB database or raising 503."""
+    db = db_manager.get_database()
+    if db is None:
+        raise AervanaException(
+            code="DATABASE_UNAVAILABLE",
+            message="Database service is currently unavailable. Configure MONGODB_URI and retry.",
+            status_code=503,
+        )
+    return db

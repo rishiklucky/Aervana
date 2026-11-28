@@ -5,7 +5,8 @@ import Card from '../components/common/Card';
 import PlaceholderNotice from '../components/common/PlaceholderNotice';
 import StatusBadge from '../components/common/StatusBadge';
 import AppShell from '../components/layout/AppShell';
-import { useAppSession } from '../context/AppSessionContext';
+import { useAuth } from '../context/AuthContext';
+import { TRANSPORT_OPTIONS, formatOptionLabel } from '../utils/profileOptions';
 
 const INITIAL_MORNING = [
   {
@@ -62,7 +63,7 @@ const INITIAL_LATER = [
 ];
 
 export default function DailyActionPlanPage() {
-  const { profile } = useAppSession();
+  const { familyProfile } = useAuth();
   const [morning, setMorning] = useState(INITIAL_MORNING);
   const [later, setLater] = useState(INITIAL_LATER);
   const [openExplanationId, setOpenExplanationId] = useState(null);
@@ -93,19 +94,25 @@ export default function DailyActionPlanPage() {
     setOpenExplanationId(null);
   };
 
+  const householdSize = familyProfile?.family_size || 1;
+  const transportLabel = formatOptionLabel(
+    TRANSPORT_OPTIONS,
+    familyProfile?.transportation_preference || 'metro_transit'
+  );
+
   return (
     <AppShell title="Daily Action Plan">
       <PlaceholderNotice
-        phaseLabel="Phase 1 Preview"
-        title="My Plan Placeholder"
-        description="Interactive UI preview for your daily routine checklist. Deterministic Python rule scoring & persisted completion tracking arrive in Phase 3."
+        phaseLabel="Decision Engine Next"
+        title="My Plan Preview"
+        description="Synced with your MongoDB family profile. Dynamic Python decision-engine rule evaluation and persisted checklist status arrive in the next phase."
       />
 
       <Card className="flex flex-col sm:flex-row sm:items-center justify-between gap-md">
         <div className="flex flex-col gap-xs">
           <h2 className="font-headline text-headline-md text-on-surface">Today&apos;s Recommendations</h2>
           <p className="font-body text-body-md text-on-surface-variant">
-            Sample guidance tailored to AQI 138 (Sensitive Groups) and your {profile.householdSize}-member household.
+            Context: {householdSize}-member household · Commute: {transportLabel} · Sample AQI 138.
           </p>
         </div>
         <Button variant="primary" onClick={resetPreview} className="self-start sm:self-auto">

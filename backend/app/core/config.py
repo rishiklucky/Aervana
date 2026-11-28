@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-2.5-flash"
 
     env_cache_ttl_minutes: int = 20
+    rate_limit_auth_per_minute: int = 20
 
     @field_validator("environment")
     @classmethod
