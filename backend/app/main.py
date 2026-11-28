@@ -2,10 +2,13 @@
 
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import AsyncIterator
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
@@ -60,7 +63,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         db_manager.close()
 
 
-def create_app(settings_override: Settings | None = None) -> FastAPI:
+_DEFAULT_FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+
+
+def create_app(
+    settings_override: Settings | None = None,
+    frontend_dist_dir: Path | None = None,
+) -> FastAPI:
     """Construct and configure the FastAPI application instance."""
     settings = settings_override or get_settings()
     _configure_logging(settings.log_level)
@@ -87,14 +96,49 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     register_exception_handlers(app)
     app.include_router(api_router, prefix=settings.api_v1_prefix)
 
-    @app.get("/", tags=["System"], summary="Service root")
-    async def service_root() -> dict:
+    @app.get("/api", tags=["System"], summary="API service metadata")
+    async def api_root() -> dict:
         return {
             "app": settings.app_name,
             "tagline": "Breathe Better. Live Brighter.",
             "health": f"{settings.api_v1_prefix}/health",
             "docs": "/docs",
         }
+
+    dist_root = (frontend_dist_dir or _DEFAULT_FRONTEND_DIST).resolve()
+    index_html = dist_root / "index.html"
+
+    if index_html.is_file():
+        assets_dir = dist_root / "assets"
+        if assets_dir.is_dir():
+            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend-assets")
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        async def serve_spa(full_path: str) -> FileResponse:
+            rel_path = full_path.lstrip("/")
+            if (
+                rel_path == "api"
+                or rel_path.startswith("api/")
+                or rel_path in {"docs", "redoc", "openapi.json"}
+            ):
+                raise HTTPException(status_code=404, detail="Endpoint not found.")
+
+            if rel_path:
+                candidate = (dist_root / rel_path).resolve()
+                if candidate.is_relative_to(dist_root) and candidate.is_file():
+                    return FileResponse(candidate)
+
+            return FileResponse(index_html, headers={"Cache-Control": "no-cache"})
+    else:
+
+        @app.get("/", tags=["System"], summary="Service root")
+        async def service_root() -> dict:
+            return {
+                "app": settings.app_name,
+                "tagline": "Breathe Better. Live Brighter.",
+                "health": f"{settings.api_v1_prefix}/health",
+                "docs": "/docs",
+            }
 
     return app
 
