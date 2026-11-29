@@ -38,6 +38,7 @@ async def read_today_action_plan(
     db: Database = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> ActionPlanResponse:
+    """Return or generate today's personalized action plan."""
     return await get_or_create_today_plan(
         db=db,
         settings=settings,
@@ -63,6 +64,7 @@ async def refresh_today_action_plan(
     db: Database = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> ActionPlanResponse:
+    """Force-refresh environmental data and regenerate today's recommendations."""
     return await get_or_create_today_plan(
         db=db,
         settings=settings,
@@ -86,6 +88,7 @@ async def patch_action_status(
     current_user: dict = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> ActionPlanResponse:
+    """Persist action completion status update on an owned daily plan."""
     return update_action_status(
         db=db,
         user_id=str(current_user["id"]),
@@ -108,6 +111,7 @@ async def explain_plan_action(
     db: Database = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> ActionExplanationResponse:
+    """Return personalized reasoning and alternatives for one action item."""
     return await generate_action_explanation(
         db=db,
         settings=settings,
@@ -127,6 +131,7 @@ async def read_action_plan_history(
     current_user: dict = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> List[ActionPlanHistoryItem]:
+    """List past daily action plan completion summaries for the authenticated user."""
     return list_action_plan_history(
         db=db,
         user_id=str(current_user["id"]),

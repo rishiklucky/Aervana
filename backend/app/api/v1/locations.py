@@ -24,5 +24,6 @@ async def search_location_candidates(
     _current_user: dict = Depends(get_current_user),
     settings: Settings = Depends(get_settings),
 ) -> List[LocationSearchItem]:
+    """Return normalized city and neighborhood search results with fallback geocoding."""
     items = await search_locations(q, settings)
     return [LocationSearchItem(**item) for item in items]

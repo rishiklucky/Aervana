@@ -41,6 +41,7 @@ async def read_ai_suggestions(
     db: Database = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> SuggestedQuestionsResponse:
+    """Return tailored starter prompts and current environmental context summary."""
     return await get_contextual_suggestions(db=db, settings=settings, current_user=current_user)
 
 
@@ -54,6 +55,7 @@ async def read_conversations(
     current_user: dict = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> List[ConversationSummaryItem]:
+    """List saved assistant threads for the authenticated user."""
     return list_conversations(db=db, user_id=str(current_user["id"]), limit=limit)
 
 
@@ -68,6 +70,7 @@ async def start_new_conversation(
     current_user: dict = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> ConversationDetailResponse:
+    """Create a persistent empty AI conversation thread."""
     return create_conversation(db=db, current_user=current_user, title=payload.title)
 
 
@@ -82,6 +85,7 @@ async def read_one_conversation(
     db: Database = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> ConversationDetailResponse:
+    """Fetch messages and live suggestions for one owned conversation."""
     return await get_conversation_detail(
         db=db,
         settings=settings,
@@ -101,6 +105,7 @@ async def patch_conversation_title(
     current_user: dict = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> ConversationDetailResponse:
+    """Rename a saved AI conversation thread after verifying ownership."""
     return rename_conversation(
         db=db,
         user_id=str(current_user["id"]),
@@ -119,6 +124,7 @@ async def remove_conversation(
     current_user: dict = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> None:
+    """Delete an owned AI conversation thread."""
     delete_conversation(
         db=db,
         user_id=str(current_user["id"]),
@@ -138,6 +144,7 @@ async def post_ai_chat_turn(
     db: Database = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> ChatTurnResponse:
+    """Handle one grounded AI assistant turn with safety guardrails and persistence."""
     return await handle_chat_turn(
         db=db,
         settings=settings,

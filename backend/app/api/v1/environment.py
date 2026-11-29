@@ -32,6 +32,7 @@ async def read_current_environment(
     current_user: dict = Depends(get_current_user),
     settings: Settings = Depends(get_settings),
 ) -> EnvironmentalSnapshotResponse:
+    """Return fused air quality, EPA AQI, weather, and station telemetry for active coordinates."""
     active_loc = current_user.get("active_location") or {}
     resolved_lat = lat if lat is not None else float(active_loc.get("lat", 28.5494))
     resolved_lon = lon if lon is not None else float(active_loc.get("lon", 77.2001))
@@ -60,6 +61,7 @@ async def read_nearby_stations(
     current_user: dict = Depends(get_current_user),
     settings: Settings = Depends(get_settings),
 ) -> StationDiscoveryResponse:
+    """Discover OpenAQ v3 stations within the configured radius."""
     active_loc = current_user.get("active_location") or {}
     resolved_lat = lat if lat is not None else float(active_loc.get("lat", 28.5494))
     resolved_lon = lon if lon is not None else float(active_loc.get("lon", 77.2001))

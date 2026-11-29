@@ -7,7 +7,7 @@ from pymongo.database import Database
 
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
-from app.core.rate_limit import enforce_ai_rate_limit
+from app.core.rate_limit import enforce_ai_rate_limit, enforce_write_rate_limit
 from app.core.security import get_current_user
 from app.models.simulator import (
     SimulationExplainResponse,
@@ -33,6 +33,7 @@ router = APIRouter(prefix="/simulator", tags=["Impact Simulator"])
     summary="Get documented DEFRA/US EPA emission factors, assumptions, and formulas",
 )
 async def read_simulator_methodology() -> SimulatorMethodologyResponse:
+    """Return emission factor constants, assumptions, and calculation formulas."""
     return get_methodology_metadata()
 
 
@@ -40,6 +41,7 @@ async def read_simulator_methodology() -> SimulatorMethodologyResponse:
     "/calculate",
     response_model=SimulationResultResponse,
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(enforce_write_rate_limit)],
     summary="Calculate deterministic transport, electricity & lifestyle CO2e savings",
 )
 async def calculate_simulation(
@@ -47,6 +49,7 @@ async def calculate_simulation(
     current_user: dict = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> SimulationResultResponse:
+    """Compute transport, home electricity, and dietary swap CO2e reductions."""
     return run_simulation(
         db=db,
         user_id=str(current_user["id"]),
@@ -64,6 +67,7 @@ async def read_simulation_history(
     current_user: dict = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> List[SimulationHistoryItem]:
+    """List saved impact simulation comparisons for the authenticated user."""
     return list_simulation_history(
         db=db,
         user_id=str(current_user["id"]),
@@ -74,6 +78,7 @@ async def read_simulation_history(
 @router.delete(
     "/{simulation_id}",
     status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(enforce_write_rate_limit)],
     summary="Delete a saved simulation scenario",
 )
 async def remove_simulation(
@@ -81,6 +86,7 @@ async def remove_simulation(
     current_user: dict = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> None:
+    """Delete an owned saved simulation scenario."""
     delete_simulation(
         db=db,
         user_id=str(current_user["id"]),
@@ -100,6 +106,7 @@ async def explain_saved_simulation(
     db: Database = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> SimulationExplainResponse:
+    """Explain saved impact calculation results with strict numeric and scientific bounds."""
     return await explain_simulation_result(
         db=db,
         settings=settings,

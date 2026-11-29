@@ -110,20 +110,21 @@ def authenticate_user(db: Database, payload: LoginRequest, settings: Settings) -
 
 
 def revoke_session_token(db: Database, token_payload: dict) -> None:
-    """Persist token JTI until expiration so logged-out tokens cannot be reused."""
+    """Persist token JTI idempotently until expiration so logged-out tokens cannot be reused."""
     exp_ts = int(token_payload.get("exp", 0))
     expires_at = datetime.fromtimestamp(exp_ts, tz=timezone.utc)
-    try:
-        db["revoked_tokens"].insert_one(
-            {
+    db["revoked_tokens"].update_one(
+        {"jti": token_payload["jti"]},
+        {
+            "$set": {
                 "jti": token_payload["jti"],
                 "user_id": token_payload["sub"],
                 "expires_at": expires_at,
                 "revoked_at": datetime.now(timezone.utc),
             }
-        )
-    except DuplicateKeyError:
-        pass
+        },
+        upsert=True,
+    )
 
 
 def get_user_by_id(db: Database, user_id: str) -> dict:

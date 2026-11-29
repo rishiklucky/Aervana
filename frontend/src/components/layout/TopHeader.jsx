@@ -17,9 +17,11 @@ export default function TopHeader({ title, onOpenDrawer }) {
   const [geoError, setGeoError] = useState('');
   const [savingLocation, setSavingLocation] = useState(false);
   const locTriggerRef = useRef(null);
+  const searchInputRef = useRef(null);
 
   useEffect(() => {
     if (!pickerOpen) return undefined;
+    searchInputRef.current?.focus();
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
         setPickerOpen(false);
@@ -140,11 +142,15 @@ export default function TopHeader({ title, onOpenDrawer }) {
           <div className="max-w-2xl flex flex-col gap-sm">
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-sm">
               <div className="relative flex-1 flex items-center">
-                <Search className="w-4 h-4 text-on-surface-variant absolute left-3 pointer-events-none" />
+                <Search
+                  className="w-4 h-4 text-on-surface-variant absolute left-3 pointer-events-none"
+                  aria-hidden="true"
+                />
                 <label htmlFor="location-search-input" className="sr-only">
                   Search city or neighborhood globally
                 </label>
                 <input
+                  ref={searchInputRef}
                   id="location-search-input"
                   type="search"
                   value={query}
@@ -162,13 +168,15 @@ export default function TopHeader({ title, onOpenDrawer }) {
               </button>
             </div>
 
-            {geoLoading ? (
-              <span className="font-body text-body-sm text-on-surface-variant">
-                Searching Open-Meteo geocoding directory...
-              </span>
-            ) : geoError ? (
-              <span className="font-body text-body-sm text-warning-orange">{geoError}</span>
-            ) : null}
+            <div aria-live="polite">
+              {geoLoading ? (
+                <span className="font-body text-body-sm text-on-surface-variant">
+                  Searching geocoding directory...
+                </span>
+              ) : geoError ? (
+                <span className="font-body text-body-sm text-warning-orange">{geoError}</span>
+              ) : null}
+            </div>
 
             {geoResults.length > 0 ? (
               <div className="flex flex-col gap-xs">

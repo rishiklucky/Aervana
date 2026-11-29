@@ -21,6 +21,7 @@ class AervanaException(Exception):
         status_code: int = status.HTTP_400_BAD_REQUEST,
         details: Optional[Any] = None,
     ) -> None:
+        """Initialize structured domain exception with HTTP status and machine code."""
         super().__init__(message)
         self.code = code
         self.message = message
@@ -29,6 +30,7 @@ class AervanaException(Exception):
 
 
 def _build_error_payload(code: str, message: str, details: Optional[Any] = None) -> dict:
+    """Assemble standardized JSON error envelope without internal traces."""
     return {
         "error": {
             "code": code,

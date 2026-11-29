@@ -133,12 +133,24 @@ export default function ImpactSimulatorPage() {
   useEffect(() => {
     let active = true;
     setLoadingInit(true);
+    const initialDraftPayload = {
+      scenario_label: null,
+      baseline_mode: 'petrol_car',
+      alternative_mode: 'metro_transit',
+      trip_distance_km: 9,
+      trips_per_week: 10,
+      baseline_passengers: 1,
+      alternative_passengers: 1,
+      vehicle_size: 'standard',
+      grid_profile: 'mixed_average',
+      electricity_kwh_saved_weekly: 10,
+      plant_forward_meals_weekly: 2,
+      save_to_history: false,
+    };
     Promise.all([
       fetchSimulatorMethodology().catch(() => null),
       fetchSimulationHistory(20).catch(() => []),
-      calculateImpactSimulation({ ...form, scenario_label: null, save_to_history: false }).catch(
-        () => null
-      ),
+      calculateImpactSimulation(initialDraftPayload).catch(() => null),
     ])
       .then(([methData, histData, draftData]) => {
         if (!active) return;
@@ -152,8 +164,6 @@ export default function ImpactSimulatorPage() {
     return () => {
       active = false;
     };
-    // Run initial hydration once; subsequent updates come from user calculate/save actions
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const updateField = (key, value) => {

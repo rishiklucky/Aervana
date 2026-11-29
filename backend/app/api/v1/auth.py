@@ -27,6 +27,7 @@ async def register(
     db: Database = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> AuthResponse:
+    """Register a new user account with hashed credentials and return JWT."""
     return register_user(db, payload, settings)
 
 
@@ -41,6 +42,7 @@ async def login(
     db: Database = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> AuthResponse:
+    """Authenticate credentials using constant-work Argon2id verification."""
     return authenticate_user(db, payload, settings)
 
 
@@ -53,6 +55,7 @@ async def logout(
     token_payload: dict = Depends(get_current_token_payload),
     db: Database = Depends(get_db),
 ) -> LogoutResponse:
+    """Revoke the active JWT token identifier until expiration."""
     revoke_session_token(db, token_payload)
     return LogoutResponse(message="Signed out successfully.")
 
@@ -66,4 +69,5 @@ async def read_current_session(
     current_user: dict = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> CurrentSessionBundleResponse:
+    """Return user profile, family context, and saved preferences."""
     return get_session_bundle(db, current_user)

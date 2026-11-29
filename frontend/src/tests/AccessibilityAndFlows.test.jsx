@@ -1,11 +1,22 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ErrorBoundary } from '../App';
 import StructuredAiCard from '../components/ai/StructuredAiCard';
 import CommunityChallengesSection from '../components/community/CommunityChallengesSection';
 import PersonalGoalsAndBadges from '../components/community/PersonalGoalsAndBadges';
 import StationMap from '../components/environment/StationMap';
 import TrendChartPanel from '../components/environment/TrendChartPanel';
 import SimulatorResultsCard from '../components/simulator/SimulatorResultsCard';
+import RegisterPage from '../pages/RegisterPage';
+
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => ({
+    register: vi.fn().mockRejectedValue({ message: 'Email already registered.' }),
+    isAuthenticated: false,
+    user: null,
+  }),
+}));
 
 vi.mock('react-leaflet', () => ({
   MapContainer: ({ children }) => <div data-testid="leaflet-map">{children}</div>,
@@ -175,5 +186,36 @@ describe('Accessibility Semantics & Modular Component Coverage', () => {
     expect(screen.getByRole('figure', { name: /Weekly commute CO2e across modes bar chart/i })).toBeInTheDocument();
     expect(screen.getByRole('figure', { name: /Weekly avoided CO2e breakdown bar chart/i })).toBeInTheDocument();
     expect(screen.getByText('Deterministic grounded savings summary.')).toBeInTheDocument();
+  });
+
+  it('catches unexpected UI exceptions cleanly via semantic ErrorBoundary alert', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const CrashWidget = () => {
+      throw new Error('Simulated render crash');
+    };
+    render(
+      <ErrorBoundary>
+        <CrashWidget />
+      </ErrorBoundary>
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong');
+    expect(screen.getByRole('button', { name: 'Reload Aervana' })).toBeInTheDocument();
+    spy.mockRestore();
+  });
+
+  it('validates RegisterPage inputs accessibly before submission', () => {
+    render(
+      <MemoryRouter>
+        <RegisterPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Join Aervana' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Full name/i), { target: { value: 'Rishik' } });
+    fireEvent.change(screen.getByLabelText(/Email address/i), { target: { value: 'rishik@example.com' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'weak' } });
+    fireEvent.click(screen.getByRole('button', { name: /Create Account/i }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/at least 8 characters/i);
   });
 });

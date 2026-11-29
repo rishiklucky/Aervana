@@ -26,16 +26,19 @@ class SecurityHeadersMiddleware:
         "font-src 'self' data: https://fonts.gstatic.com; "
         "img-src 'self' data: blob: https://*.tile.openstreetmap.org; "
         "connect-src 'self'; "
+        "object-src 'none'; "
         "frame-ancestors 'none'; "
         "base-uri 'self'; "
         "form-action 'self'"
     )
 
     def __init__(self, app, is_production: bool = False) -> None:
+        """Store wrapped ASGI callable and production flag."""
         self.app = app
         self.is_production = is_production
 
     async def __call__(self, scope, receive, send) -> None:
+        """Intercept HTTP responses to inject hardened browser security headers."""
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
@@ -50,6 +53,8 @@ class SecurityHeadersMiddleware:
                     (b"referrer-policy", b"strict-origin-when-cross-origin"),
                     (b"permissions-policy", b"geolocation=(), microphone=(), camera=()"),
                     (b"x-permitted-cross-domain-policies", b"none"),
+                    (b"cross-origin-opener-policy", b"same-origin"),
+                    (b"cross-origin-resource-policy", b"same-origin"),
                 ]
                 if not path.startswith(("/docs", "/redoc")):
                     extra_headers.append((b"content-security-policy", self._CSP_POLICY.encode("ascii")))

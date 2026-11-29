@@ -15,7 +15,6 @@ from app.models.community import (
     AnalyticsTimeBucket,
     ChallengeItemResponse,
     CommunityAnalyticsOverviewResponse,
-    GoalCategory,
     RecommendationHistorySummaryItem,
     SustainabilityLogCreateRequest,
     SustainabilityLogItem,

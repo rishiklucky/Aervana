@@ -246,8 +246,8 @@ class OpenAQClient:
                 )
                 if resp.status_code == 200:
                     return resp.json().get("results") or []
-            except httpx.HTTPError:
-                pass
+            except httpx.HTTPError as exc:
+                logger.warning("OpenAQ hourly history query failed for sensor %s: %s", sid, exc.__class__.__name__)
             return []
 
         async with httpx.AsyncClient(

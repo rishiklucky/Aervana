@@ -1,7 +1,8 @@
 """Daily action plan persistence, history retrieval, completion tracking & AI explanation orchestration."""
 
+import logging
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional
 
 from fastapi import status
 from pymongo.database import Database
@@ -25,10 +26,7 @@ from app.services.engine.decision_engine import (
     compute_completion_summary,
     generate_action_plan,
 )
-from app.services.engine.env_validator import (
-    ValidatedEnvironmentContext,
-    evaluate_environmental_context,
-)
+from app.services.engine.env_validator import ValidatedEnvironmentContext
 from app.services.engine.recommendation_explainer import (
     enrich_plan_with_gemini,
     explain_recommendation,
@@ -36,6 +34,8 @@ from app.services.engine.recommendation_explainer import (
 from app.services.environment_service import get_current_environment
 from app.services.external.gemini_client import GeminiClient
 from app.services.profile_service import ensure_starter_family_and_preferences
+
+logger = logging.getLogger(__name__)
 
 
 def build_location_key(location_name: str, lat: float, lon: float) -> str:
@@ -182,7 +182,8 @@ async def get_or_create_today_plan(
                 location_name=resolved_name,
                 force_refresh=force_refresh,
             )
-        except Exception:
+        except Exception as exc:
+            logger.warning("Environmental fetch failed while generating action plan: %s", exc.__class__.__name__)
             snapshot = None
 
     # If auto-checking a previously degraded daily plan and telemetry has not recovered yet, keep existing plan

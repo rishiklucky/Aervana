@@ -2,7 +2,7 @@
 
 import json
 import re
-from typing import Any, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
