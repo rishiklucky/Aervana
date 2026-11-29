@@ -1,14 +1,10 @@
 import {
   AlertTriangle,
-  Check,
   Loader2,
   MessageSquare,
   MessageSquarePlus,
-  Pencil,
   Send,
   Sparkles,
-  Trash2,
-  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -20,6 +16,7 @@ import {
   renameConversation,
   sendAiChatMessage,
 } from '../api/aiApi';
+import ConversationSidebar from '../components/ai/ConversationSidebar';
 import StructuredAiCard from '../components/ai/StructuredAiCard';
 import Button from '../components/common/Button';
 import Card from '../components/common/Card';
@@ -111,12 +108,8 @@ export default function AiAssistantPage() {
     try {
       const detail = await fetchConversationDetail(conversationId);
       setActiveConv(detail);
-      if (detail.suggested_questions?.length) {
-        setSuggestions(detail.suggested_questions);
-      }
-      if (detail.context_summary?.length) {
-        setContextSummary(detail.context_summary);
-      }
+      if (detail.suggested_questions?.length) setSuggestions(detail.suggested_questions);
+      if (detail.context_summary?.length) setContextSummary(detail.context_summary);
     } catch (err) {
       setError(err?.message || 'Could not load that conversation.');
     } finally {
@@ -194,7 +187,6 @@ export default function AiAssistantPage() {
     setError(null);
     setInputValue('');
 
-    // Optimistic preview bubble while awaiting grounded backend synthesis
     const tempUserMsg = {
       id: `temp_${Date.now()}`,
       role: 'user',
@@ -224,12 +216,8 @@ export default function AiAssistantPage() {
 
       const updatedConv = resp.conversation;
       setActiveConv(updatedConv);
-      if (resp.suggested_questions?.length) {
-        setSuggestions(resp.suggested_questions);
-      }
-      if (updatedConv.context_summary?.length) {
-        setContextSummary(updatedConv.context_summary);
-      }
+      if (resp.suggested_questions?.length) setSuggestions(resp.suggested_questions);
+      if (updatedConv.context_summary?.length) setContextSummary(updatedConv.context_summary);
 
       const lastMsg = updatedConv.messages?.[updatedConv.messages.length - 1];
       const summaryEntry = {
@@ -247,7 +235,6 @@ export default function AiAssistantPage() {
       ]);
       setTimeout(scrollToLatest, 60);
     } catch (err) {
-      // Remove optimistic user message back into input so user never loses their prompt
       setActiveConv((prev) =>
         prev
           ? { ...prev, messages: (prev.messages || []).filter((m) => m.id !== tempUserMsg.id) }
@@ -266,7 +253,6 @@ export default function AiAssistantPage() {
   };
 
   const handleInputFocus = () => {
-    // Keep input & Send button unobstructed above mobile soft keyboards
     if (typeof composerRef.current?.scrollIntoView === 'function') {
       setTimeout(() => {
         composerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -297,7 +283,6 @@ export default function AiAssistantPage() {
         </Card>
       )}
 
-      {/* Mobile / Tablet compact conversation toggle strip */}
       <div className="flex xl:hidden items-center justify-between gap-sm">
         <Button
           variant="secondary"
@@ -306,9 +291,7 @@ export default function AiAssistantPage() {
         >
           <MessageSquare className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>
-            {mobileHistoryOpen
-              ? 'Hide Conversations'
-              : `Conversations (${conversations.length})`}
+            {mobileHistoryOpen ? 'Hide Conversations' : `Conversations (${conversations.length})`}
           </span>
         </Button>
         <Button variant="primary" size="sm" onClick={handleNewConversation}>
@@ -318,142 +301,27 @@ export default function AiAssistantPage() {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-xl items-start">
-        {/* Conversation History & Grounded Context Panel */}
-        <Card
-          className={`xl:col-span-4 flex flex-col gap-md ${
-            mobileHistoryOpen ? 'flex' : 'hidden xl:flex'
-          }`}
-        >
-          <Button variant="primary" className="w-full" onClick={handleNewConversation}>
-            <MessageSquarePlus className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>New conversation</span>
-          </Button>
+        <ConversationSidebar
+          mobileHistoryOpen={mobileHistoryOpen}
+          contextSummary={contextSummary}
+          loadingInit={loadingInit}
+          conversations={conversations}
+          activeConvId={activeConv?.id}
+          editingId={editingId}
+          editingTitle={editingTitle}
+          onNewConversation={handleNewConversation}
+          onSelectConversation={handleSelectConversation}
+          onStartEdit={(conv) => {
+            setEditingId(conv.id);
+            setEditingTitle(conv.title);
+          }}
+          onChangeEditingTitle={setEditingTitle}
+          onSaveRename={handleSaveRename}
+          onCancelEdit={() => setEditingId(null)}
+          onDeleteConversation={handleDeleteConversation}
+        />
 
-          {contextSummary.length > 0 && (
-            <div className="rounded-lg border border-outline-variant bg-surface p-md space-y-xs">
-              <p className="font-label text-label-sm uppercase tracking-wider text-on-surface-variant">
-                Active Context Grounding
-              </p>
-              <div className="flex flex-wrap gap-xs">
-                {contextSummary.map((item) => (
-                  <span
-                    key={item}
-                    className="rounded-sm border border-outline-variant bg-surface-container-lowest px-sm py-0.5 font-body text-body-sm text-on-surface-variant break-words"
-                  >
-                    {item}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="flex flex-col gap-xs">
-            <span className="font-label text-label-sm text-on-surface-variant px-xs">
-              Saved Conversations
-            </span>
-
-            {loadingInit ? (
-              <p className="px-sm py-md font-body text-body-sm text-on-surface-variant">
-                Loading conversation history...
-              </p>
-            ) : conversations.length === 0 ? (
-              <p className="px-sm py-md font-body text-body-sm text-on-surface-variant">
-                Ask any air quality or routine question to begin your first saved thread.
-              </p>
-            ) : (
-              <div className="flex flex-col gap-xs max-h-[420px] overflow-y-auto pr-xs">
-                {conversations.map((conv) => {
-                  const isActive = activeConv?.id === conv.id;
-                  const isEditing = editingId === conv.id;
-
-                  return (
-                    <div
-                      key={conv.id}
-                      className={`rounded-md border p-sm transition-colors ${
-                        isActive
-                          ? 'border-tertiary bg-primary-container/60'
-                          : 'border-transparent hover:bg-surface'
-                      }`}
-                    >
-                      {isEditing ? (
-                        <div className="flex items-center gap-xs">
-                          <input
-                            type="text"
-                            value={editingTitle}
-                            onChange={(e) => setEditingTitle(e.target.value)}
-                            aria-label="Rename conversation title"
-                            className="flex-1 min-w-0 min-h-[44px] lg:min-h-[38px] rounded border border-outline-variant bg-surface-container-lowest px-sm text-body-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleSaveRename(conv.id)}
-                            aria-label="Save title"
-                            className="min-h-[44px] min-w-[44px] lg:min-h-[38px] lg:min-w-[38px] flex items-center justify-center rounded bg-secondary text-on-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
-                          >
-                            <Check className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingId(null)}
-                            aria-label="Cancel rename"
-                            className="min-h-[44px] min-w-[44px] lg:min-h-[38px] lg:min-w-[38px] flex items-center justify-center rounded border border-outline-variant bg-surface-container-lowest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="flex items-start justify-between gap-xs">
-                          <button
-                            type="button"
-                            onClick={() => handleSelectConversation(conv.id)}
-                            className="min-h-[44px] flex-1 min-w-0 text-left flex flex-col justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
-                          >
-                            <span
-                              className={`truncate font-title text-title-md ${
-                                isActive ? 'text-primary' : 'text-on-surface'
-                              }`}
-                            >
-                              {conv.title}
-                            </span>
-                            <span className="truncate font-body text-body-sm text-on-surface-variant">
-                              {conv.location_name} · {conv.message_count} msg
-                            </span>
-                          </button>
-
-                          <div className="flex items-center gap-xs shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingId(conv.id);
-                                setEditingTitle(conv.title);
-                              }}
-                              aria-label={`Rename ${conv.title}`}
-                              className="min-h-[44px] min-w-[44px] lg:min-h-[36px] lg:min-w-[36px] flex items-center justify-center rounded text-on-surface-variant hover:text-primary hover:bg-surface-container-lowest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteConversation(conv.id)}
-                              aria-label={`Delete ${conv.title}`}
-                              className="min-h-[44px] min-w-[44px] lg:min-h-[36px] lg:min-w-[36px] flex items-center justify-center rounded text-on-surface-variant hover:text-critical-red hover:bg-surface-container-lowest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </Card>
-
-        {/* Main Chat Workspace */}
         <Card padding="p-0" className="xl:col-span-8 flex flex-col overflow-hidden min-w-0">
-          {/* Chat Thread Header */}
           <div className="px-lg py-md border-b border-outline-variant bg-surface-container-lowest flex items-center justify-between gap-sm flex-wrap">
             <div className="min-w-0">
               <h2 className="font-headline text-headline-sm text-primary truncate">
@@ -484,8 +352,10 @@ export default function AiAssistantPage() {
             />
           </div>
 
-          {/* Messages Stream */}
-          <div className="p-lg lg:p-xl flex flex-col gap-lg min-h-[320px] max-h-[60vh] overflow-y-auto">
+          <div
+            aria-live="polite"
+            className="p-lg lg:p-xl flex flex-col gap-lg min-h-[320px] max-h-[60vh] overflow-y-auto"
+          >
             {loadingInit || loadingConv ? (
               <div className="flex items-center justify-center py-2xl gap-sm text-on-surface-variant">
                 <Loader2 className="w-5 h-5 animate-spin text-secondary" aria-hidden="true" />
@@ -547,7 +417,6 @@ export default function AiAssistantPage() {
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Prompt Suggestions & Mobile-Keyboard-Safe Composer */}
           <div
             ref={composerRef}
             className="p-md sm:p-lg pb-lg bg-surface border-t border-outline-variant flex flex-col gap-md scroll-mb-24"
@@ -568,10 +437,7 @@ export default function AiAssistantPage() {
               </div>
             )}
 
-            <form
-              onSubmit={handleSubmit}
-              className="flex items-center gap-sm"
-            >
+            <form onSubmit={handleSubmit} className="flex items-center gap-sm">
               <label htmlFor="ai-chat-input" className="sr-only">
                 Ask about air quality, family safety, or sustainable commutes
               </label>

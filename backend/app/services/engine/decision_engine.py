@@ -304,132 +304,138 @@ def _evaluate_routine_and_outdoor_candidates(
     return candidates
 
 
+def _indoor_filtration_or_source_rule(
+    ctx: ProcessedUserContext, high_or_elevated: bool, env: ValidatedEnvironmentContext
+) -> _CandidateRule:
+    """Create indoor filtration schedule (HEPA) or source-control rule without HEPA."""
+    if ctx.has_purifier:
+        return _CandidateRule(
+            rule_id="indoor_hepa_schedule_optimization",
+            title="Stage HEPA purifier power ahead of evening cooking and stagnation",
+            category="indoor_air",
+            time_slot="evening",
+            activity_group="indoor",
+            base_score=86 if (high_or_elevated or env.stagnation_risk) else 68,
+            safety_critical=high_or_elevated,
+            description=(
+                f"With {max(1, ctx.purifier_count)} purifier(s) in your {ctx.home_type.replace('_', ' ')}, "
+                "keep living areas sealed and run medium-to-high CADR cycles through evening hours."
+            ),
+            reasoning=(
+                "Indoor cooking emissions and evening outdoor infiltration accumulate rapidly after sunset "
+                "unless HEPA airflow stays continuous."
+            ),
+            instructions=[
+                "Place the main unit at least 30 cm away from curtains or walls for unobstructed intake.",
+                "Vacuum the washable outer pre-filter weekly so fine HEPA pleats stay unblocked.",
+                "Close bedroom doors 45 minutes before sleep with the purifier set to quiet continuous mode.",
+            ],
+            expected_benefit="Maintains lower overnight PM2.5 indoors for restful sleep.",
+            relevant_context=[
+                f"Filtration: {max(1, ctx.purifier_count)} HEPA purifier(s)",
+                f"Home: {ctx.home_type}",
+            ],
+            estimated_minutes=10,
+        )
+    return _CandidateRule(
+        rule_id="indoor_no_purifier_source_control",
+        title="Use kitchen exhaust and damp cleaning to curb indoor particles",
+        category="indoor_air",
+        time_slot="evening",
+        activity_group="indoor",
+        base_score=87 if (high_or_elevated or ctx.has_sensitive_members) else 72,
+        safety_critical=high_or_elevated,
+        description=(
+            "Because your home has no HEPA air purifier, stopping indoor particle sources and preventing "
+            "settled dust resuspension delivers the biggest indoor clean-air gain."
+        ),
+        reasoning=(
+            "Sauteing, frying, and dry sweeping release bursts of PM2.5 that linger indoors for hours "
+            "without active mechanical filtration."
+        ),
+        instructions=[
+            "Switch on your kitchen exhaust fan 5 minutes before cooking and leave it on 15 minutes after.",
+            "Wet-mop floors and wipe shelves with a damp microfiber cloth instead of dry sweeping.",
+            (
+                "Seal window gaps with rolled towels or weatherstripping while outdoor AQI exceeds 150."
+                if high_or_elevated
+                else "Monitor drafty balcony doors if road dust or nearby smoke rises."
+            ),
+        ],
+        expected_benefit="Reduces indoor peak PM2.5 from cooking and resuspended household dust without hardware cost.",
+        relevant_context=["Filtration: No HEPA purifier", f"Home: {ctx.home_type}"],
+        estimated_minutes=15,
+    )
+
+
+def _indoor_ventilation_rule(
+    ctx: ProcessedUserContext, env: ValidatedEnvironmentContext, high_or_elevated: bool, moderate: bool
+) -> Optional[_CandidateRule]:
+    """Return seal-windows rule during spikes or brief cross-ventilation rule on clean air days."""
+    if high_or_elevated:
+        return _CandidateRule(
+            rule_id="indoor_seal_windows_during_spike",
+            title="Keep windows sealed and limit cross-drafts during elevated AQI",
+            category="pollution_daily_routine",
+            time_slot="afternoon",
+            activity_group="indoor",
+            base_score=91,
+            safety_critical=True,
+            description=(
+                f"Avoid opening windows for cross-ventilation while {ctx.location_name} remains at "
+                f"AQI {env.aqi_value} ({env.aqi_category})."
+            ),
+            reasoning=(
+                "High outdoor fine particulate concentrations infiltrate rapidly across open windows, "
+                "worsening indoor baseline quality within 15–30 minutes."
+            ),
+            instructions=[
+                "Keep balcony sliders and street-facing windows latched during afternoon/evening hours.",
+                "Use ceiling or circulating fans gently for comfort rather than drawing uncleaned outside air inside.",
+            ],
+            expected_benefit="Prevents outdoor particulate spikes from entering living and sleeping spaces.",
+            relevant_context=[f"AQI: {env.aqi_value} ({env.aqi_category})"],
+            estimated_minutes=5,
+        )
+    if env.data_quality in ("live", "partial") and env.aqi_tier <= 1 and not moderate:
+        return _CandidateRule(
+            rule_id="indoor_clean_window_ventilation",
+            title="Flush indoor CO₂ with a brief cross-breeze window cycle",
+            category="indoor_air",
+            time_slot="morning",
+            activity_group="indoor",
+            base_score=74 if ctx.is_wfh else 62,
+            description=(
+                f"Outdoor AQI is safe ({env.aqi_value} · {env.aqi_category}). Open opposite windows for "
+                "15 minutes to refresh indoor oxygen and flush accumulated CO₂ and household VOCs."
+            ),
+            reasoning=(
+                "Occupied apartments accumulate CO₂ and indoor vapors quickly; low ambient AQI creates an ideal "
+                "natural purge window without raising indoor PM2.5."
+            ),
+            instructions=[
+                "Open windows on two opposite sides of your home for 15–20 minutes.",
+                "Pause cooking flames or aerosols while flushing the room air.",
+            ],
+            expected_benefit="Improves daytime alertness and reduces stale indoor CO₂ and humidity.",
+            relevant_context=[f"AQI: {env.aqi_value} ({env.aqi_category})", f"Routine: {ctx.work_study_routine}"],
+            estimated_minutes=15,
+        )
+    return None
+
+
 def _evaluate_indoor_candidates(
     ctx: ProcessedUserContext,
     env: ValidatedEnvironmentContext,
 ) -> List[_CandidateRule]:
     """Generate indoor air rules tailored to purifier ownership, WFH routine, and pollution tier."""
-    candidates: List[_CandidateRule] = []
     high_or_elevated = env.aqi_tier >= 3 or (env.pm25_ugm3 is not None and env.pm25_ugm3 >= 55.5)
     moderate = env.aqi_tier == 2 or env.stagnation_risk
+    candidates: List[_CandidateRule] = [_indoor_filtration_or_source_rule(ctx, high_or_elevated, env)]
 
-    if ctx.has_purifier:
-        candidates.append(
-            _CandidateRule(
-                rule_id="indoor_hepa_schedule_optimization",
-                title="Stage HEPA purifier power ahead of evening cooking and stagnation",
-                category="indoor_air",
-                time_slot="evening",
-                activity_group="indoor",
-                base_score=86 if (high_or_elevated or env.stagnation_risk) else 68,
-                safety_critical=high_or_elevated,
-                description=(
-                    f"With {max(1, ctx.purifier_count)} purifier(s) in your {ctx.home_type.replace('_', ' ')}, "
-                    "keep living areas sealed and run medium-to-high CADR cycles through evening hours."
-                ),
-                reasoning=(
-                    "Indoor cooking emissions and evening outdoor infiltration accumulate rapidly after sunset "
-                    "unless HEPA airflow stays continuous."
-                ),
-                instructions=[
-                    "Place the main unit at least 30 cm away from curtains or walls for unobstructed intake.",
-                    "Vacuum the washable outer pre-filter weekly so fine HEPA pleats stay unblocked.",
-                    "Close bedroom doors 45 minutes before sleep with the purifier set to quiet continuous mode.",
-                ],
-                expected_benefit="Maintains lower overnight PM2.5 indoors for restful sleep.",
-                relevant_context=[
-                    f"Filtration: {max(1, ctx.purifier_count)} HEPA purifier(s)",
-                    f"Home: {ctx.home_type}",
-                ],
-                estimated_minutes=10,
-            )
-        )
-    else:
-        candidates.append(
-            _CandidateRule(
-                rule_id="indoor_no_purifier_source_control",
-                title="Use kitchen exhaust and damp cleaning to curb indoor particles",
-                category="indoor_air",
-                time_slot="evening",
-                activity_group="indoor",
-                base_score=87 if (high_or_elevated or ctx.has_sensitive_members) else 72,
-                safety_critical=high_or_elevated,
-                description=(
-                    "Because your home has no HEPA air purifier, stopping indoor particle sources and preventing "
-                    "settled dust resuspension delivers the biggest indoor clean-air gain."
-                ),
-                reasoning=(
-                    "Sauteing, frying, and dry sweeping release bursts of PM2.5 that linger indoors for hours "
-                    "without active mechanical filtration."
-                ),
-                instructions=[
-                    "Switch on your kitchen exhaust fan 5 minutes before cooking and leave it on 15 minutes after.",
-                    "Wet-mop floors and wipe shelves with a damp microfiber cloth instead of dry sweeping.",
-                    (
-                        "Seal window gaps with rolled towels or weatherstripping while outdoor AQI exceeds 150."
-                        if high_or_elevated
-                        else "Monitor drafty balcony doors if road dust or nearby smoke rises."
-                    ),
-                ],
-                expected_benefit="Reduces indoor peak PM2.5 from cooking and resuspended household dust without hardware cost.",
-                relevant_context=["Filtration: No HEPA purifier", f"Home: {ctx.home_type}"],
-                estimated_minutes=15,
-            )
-        )
-
-    if high_or_elevated:
-        candidates.append(
-            _CandidateRule(
-                rule_id="indoor_seal_windows_during_spike",
-                title="Keep windows sealed and limit cross-drafts during elevated AQI",
-                category="pollution_daily_routine",
-                time_slot="afternoon",
-                activity_group="indoor",
-                base_score=91,
-                safety_critical=True,
-                description=(
-                    f"Avoid opening windows for cross-ventilation while {ctx.location_name} remains at "
-                    f"AQI {env.aqi_value} ({env.aqi_category})."
-                ),
-                reasoning=(
-                    "High outdoor fine particulate concentrations infiltrate rapidly across open windows, "
-                    "worsening indoor baseline quality within 15–30 minutes."
-                ),
-                instructions=[
-                    "Keep balcony sliders and street-facing windows latched during afternoon/evening hours.",
-                    "Use ceiling or circulating fans gently for comfort rather than drawing uncleaned outside air inside.",
-                ],
-                expected_benefit="Prevents outdoor particulate spikes from entering living and sleeping spaces.",
-                relevant_context=[f"AQI: {env.aqi_value} ({env.aqi_category})"],
-                estimated_minutes=5,
-            )
-        )
-    elif env.data_quality in ("live", "partial") and env.aqi_tier <= 1 and not moderate:
-        candidates.append(
-            _CandidateRule(
-                rule_id="indoor_clean_window_ventilation",
-                title="Flush indoor CO₂ with a brief cross-breeze window cycle",
-                category="indoor_air",
-                time_slot="morning",
-                activity_group="indoor",
-                base_score=74 if ctx.is_wfh else 62,
-                description=(
-                    f"Outdoor AQI is safe ({env.aqi_value} · {env.aqi_category}). Open opposite windows for "
-                    "15 minutes to refresh indoor oxygen and flush accumulated CO₂ and household VOCs."
-                ),
-                reasoning=(
-                    "Occupied apartments accumulate CO₂ and indoor vapors quickly; low ambient AQI creates an ideal "
-                    "natural purge window without raising indoor PM2.5."
-                ),
-                instructions=[
-                    "Open windows on two opposite sides of your home for 15–20 minutes.",
-                    "Pause cooking flames or aerosols while flushing the room air.",
-                ],
-                expected_benefit="Improves daytime alertness and reduces stale indoor CO₂ and humidity.",
-                relevant_context=[f"AQI: {env.aqi_value} ({env.aqi_category})", f"Routine: {ctx.work_study_routine}"],
-                estimated_minutes=15,
-            )
-        )
+    vent_rule = _indoor_ventilation_rule(ctx, env, high_or_elevated, moderate)
+    if vent_rule is not None:
+        candidates.append(vent_rule)
 
     if ctx.is_wfh:
         candidates.append(
@@ -462,6 +468,173 @@ def _evaluate_indoor_candidates(
     return candidates
 
 
+def _build_commute_rules(
+    ctx: ProcessedUserContext,
+    env: ValidatedEnvironmentContext,
+    alt_label: str,
+    savings: dict,
+) -> List[_CandidateRule]:
+    """Generate personalized commuter particle-shield and carbon-reduction rules."""
+    rules: List[_CandidateRule] = []
+    if ctx.is_long_commuter:
+        rules.append(
+            _CandidateRule(
+                rule_id="commute_long_exposure_shield",
+                title="Cut in-transit particle inhalation during long peak commutes",
+                category="transportation",
+                time_slot="morning",
+                activity_group="travel",
+                base_score=85 if env.aqi_tier >= 2 else 74,
+                description=(
+                    f"Your {ctx.commute_distance_km:.0f} km daily commute ({ctx.commute_days_per_week} days/week via "
+                    f"{TRANSPORT_LABELS.get(ctx.transport_mode, ctx.transport_mode)}) coincides with heavy road plumes."
+                ),
+                reasoning=(
+                    "Stop-and-go highway corridors elevate in-cabin ultra-fine particles and NO₂ above neighborhood "
+                    "station averages."
+                ),
+                instructions=[
+                    (
+                        "Switch vehicle climate control to Recirculate (not Fresh Air) while tailgating traffic or waiting at lights."
+                        if ctx.transport_mode in ("petrol_car", "diesel_car", "carpool", "electric_vehicle")
+                        else "Stand away from station diesel bus bays and carry a compact N95 mask on hazy days."
+                    ),
+                    "Leave 20 minutes earlier or shift return travel slightly off peak if your schedule allows.",
+                ],
+                expected_benefit="Substantially lowers peak in-transit ultrafine particle and NO₂ intake.",
+                relevant_context=[
+                    f"Commute: {ctx.commute_distance_km:.0f} km/day · {ctx.commute_days_per_week}d/wk",
+                    f"Mode: {TRANSPORT_LABELS.get(ctx.transport_mode, ctx.transport_mode)}",
+                ],
+                estimated_minutes=10,
+            )
+        )
+
+    if ctx.transport_mode in ("petrol_car", "diesel_car", "carpool", "electric_vehicle"):
+        weekly_co2 = round(float(savings["weekly_saved_kg"]), 1)
+        daily_co2 = round(float(savings["daily_saved_kg"]), 2)
+        if weekly_co2 > 0:
+            rules.append(
+                _CandidateRule(
+                    rule_id="transport_shift_mode_co2_reduction",
+                    title=f"Shift 2+ weekly trips toward {alt_label}",
+                    category="transportation",
+                    time_slot="afternoon",
+                    activity_group="travel",
+                    base_score=80 if ctx.is_long_commuter or "low_carbon_commute" in ctx.sustainability_preferences else 69,
+                    description=(
+                        f"Replacing {TRANSPORT_LABELS.get(ctx.transport_mode, ctx.transport_mode)} on two or more "
+                        f"{ctx.commute_distance_km:.0f} km commute days cuts ~{round(daily_co2 * 2, 1)} kg CO₂e per "
+                        f"shifted pair ({weekly_co2} kg/wk at full shift)."
+                    ),
+                    reasoning=(
+                        f"DEFRA/EPA passenger emission factors show {alt_label} produces {savings['reduction_pct']}% less CO₂e "
+                        f"per km than {TRANSPORT_LABELS.get(ctx.transport_mode, ctx.transport_mode)} while easing urban NO₂."
+                    ),
+                    instructions=[
+                        f"Pick 2 predictable days this week to commute via {alt_label}.",
+                        "Pre-load your transit card or coordinate a shared pickup window tonight.",
+                    ],
+                    expected_benefit=f"Saves ~{daily_co2} kg CO₂e per shifted commute day and cuts tailpipe particulates.",
+                    relevant_context=[
+                        f"Current mode: {TRANSPORT_LABELS.get(ctx.transport_mode, ctx.transport_mode)}",
+                        f"Distance: {ctx.commute_distance_km:.0f} km/day",
+                    ],
+                    estimated_minutes=15,
+                    estimated_co2_saved_kg=round(daily_co2, 2),
+                )
+            )
+    elif ctx.transport_mode in ("metro_transit", "bicycle_walk"):
+        petrol_comparison = compute_commute_savings(
+            "petrol_car",
+            ctx.transport_mode,
+            ctx.commute_distance_km,
+            max(1, ctx.commute_days_per_week),
+        )
+        rules.append(
+            _CandidateRule(
+                rule_id="transport_active_transit_route_optimize",
+                title="Use low-traffic feeder lanes on your active/transit route",
+                category="transportation",
+                time_slot="morning",
+                activity_group="travel",
+                base_score=76 if ctx.transport_mode == "bicycle_walk" else 70,
+                description=(
+                    f"Your {TRANSPORT_LABELS.get(ctx.transport_mode, ctx.transport_mode)} routine already avoids "
+                    f"~{petrol_comparison['daily_saved_kg']} kg CO₂e per commute day compared with solo petrol driving."
+                ),
+                reasoning=(
+                    "Choosing calmer parallel streets for walking or cycling legs reduces localized NO₂ and brake-dust "
+                    "inhalation by moving away from exhaust plumes."
+                ),
+                instructions=[
+                    "Walk or ride one street parallel to dense multi-lane arterials whenever possible.",
+                    "Pause behind stop lines away from idling exhaust pipes at signal crossings.",
+                ],
+                expected_benefit=f"Sustains ~{petrol_comparison['weekly_saved_kg']} kg/wk avoided transport emissions with cleaner breathing.",
+                relevant_context=[
+                    f"Current mode: {TRANSPORT_LABELS.get(ctx.transport_mode, ctx.transport_mode)}",
+                    f"Commute: {ctx.commute_distance_km:.0f} km/day",
+                ],
+                estimated_minutes=10,
+                estimated_co2_saved_kg=round(float(petrol_comparison["daily_saved_kg"]), 2),
+            )
+        )
+    return rules
+
+
+def _build_sustainability_habit_rule(ctx: ProcessedUserContext) -> _CandidateRule:
+    """Create household energy efficiency or low-waste daily sustainability rule."""
+    pref_set = set(ctx.sustainability_preferences)
+    if "energy_efficiency" in pref_set or ctx.is_wfh:
+        return _CandidateRule(
+            rule_id="sustainability_offpeak_energy_trim",
+            title="Trim phantom workstation and appliance standby draw tonight",
+            category="sustainable_lifestyle",
+            time_slot="evening",
+            activity_group="sustainability",
+            base_score=68 if "energy_efficiency" in pref_set else 59,
+            description=(
+                f"Shut down monitors, chargers, and entertainment strips at bedtime and shift heavy laundry/dish cycles "
+                f"away from peak evening grid stress in {ctx.city}."
+            ),
+            reasoning=(
+                "Reducing evening peak electricity demand eases regional fossil peaker generation, cutting both "
+                "carbon footprint and downwind SO₂/NOx emissions."
+            ),
+            instructions=[
+                "Flip power strips on monitors, docks, and chargers before bed.",
+                "Set AC thermostats 1–2°C higher (using fan circulation) when leaving rooms empty.",
+            ],
+            expected_benefit="Cuts ~0.9 kg CO₂e/day in household peak electricity draw.",
+            relevant_context=["Sustainability: Energy efficiency", f"Routine: {ctx.work_study_routine}"],
+            estimated_minutes=5,
+            estimated_co2_saved_kg=0.9,
+        )
+    return _CandidateRule(
+        rule_id="sustainability_zero_waste_reuse",
+        title="Prep reusable bottles, cloth bags, and plant-rich dinner swaps",
+        category="sustainable_lifestyle",
+        time_slot="evening",
+        activity_group="sustainability",
+        base_score=64,
+        description=(
+            "Stage reusable carryalls and swap one high-footprint household item tonight to shrink single-use waste and lifecycle emissions."
+        ),
+        reasoning=(
+            "Everyday material and food choices drive downstream methane and transport emissions alongside local air hygiene."
+        ),
+        instructions=[
+            "Place reusable grocery bags and stainless bottles by the main door for tomorrow.",
+            "Keep kitchen organics separated cleanly to curb methane-producing landfill waste.",
+        ],
+        expected_benefit="Avoids ~0.7 kg CO₂e in packaging and disposable lifecycle waste.",
+        relevant_context=[f"Household: {ctx.family_size} member(s)", "Focus: Sustainable habits"],
+        estimated_minutes=10,
+        estimated_co2_saved_kg=0.7,
+    )
+
+
 def _evaluate_travel_and_sustainability_candidates(
     ctx: ProcessedUserContext,
     env: ValidatedEnvironmentContext,
@@ -477,113 +650,8 @@ def _evaluate_travel_and_sustainability_candidates(
     )
 
     if not ctx.is_wfh and ctx.commute_distance_km > 0:
-        if ctx.is_long_commuter:
-            candidates.append(
-                _CandidateRule(
-                    rule_id="commute_long_exposure_shield",
-                    title="Cut in-transit particle inhalation during long peak commutes",
-                    category="transportation",
-                    time_slot="morning",
-                    activity_group="travel",
-                    base_score=85 if env.aqi_tier >= 2 else 74,
-                    description=(
-                        f"Your {ctx.commute_distance_km:.0f} km daily commute ({ctx.commute_days_per_week} days/week via "
-                        f"{TRANSPORT_LABELS.get(ctx.transport_mode, ctx.transport_mode)}) coincides with heavy road plumes."
-                    ),
-                    reasoning=(
-                        "Stop-and-go highway corridors elevate in-cabin ultra-fine particles and NO₂ above neighborhood "
-                        "station averages."
-                    ),
-                    instructions=[
-                        (
-                            "Switch vehicle climate control to Recirculate (not Fresh Air) while tailgating traffic or waiting at lights."
-                            if ctx.transport_mode in ("petrol_car", "diesel_car", "carpool", "electric_vehicle")
-                            else "Stand away from station diesel bus bays and carry a compact N95 mask on hazy days."
-                        ),
-                        "Leave 20 minutes earlier or shift return travel slightly off peak if your schedule allows.",
-                    ],
-                    expected_benefit="Substantially lowers peak in-transit ultrafine particle and NO₂ intake.",
-                    relevant_context=[
-                        f"Commute: {ctx.commute_distance_km:.0f} km/day · {ctx.commute_days_per_week}d/wk",
-                        f"Mode: {TRANSPORT_LABELS.get(ctx.transport_mode, ctx.transport_mode)}",
-                    ],
-                    estimated_minutes=10,
-                )
-            )
-
-        if ctx.transport_mode in ("petrol_car", "diesel_car", "carpool", "electric_vehicle"):
-            weekly_co2 = round(float(savings["weekly_saved_kg"]), 1)
-            daily_co2 = round(float(savings["daily_saved_kg"]), 2)
-            # Avoid claiming savings when alternative factor >= baseline factor
-            if weekly_co2 > 0:
-                candidates.append(
-                    _CandidateRule(
-                        rule_id="transport_shift_mode_co2_reduction",
-                        title=f"Shift 2+ weekly trips toward {alt_label}",
-                        category="transportation",
-                        time_slot="afternoon",
-                        activity_group="travel",
-                        base_score=80 if ctx.is_long_commuter or "low_carbon_commute" in ctx.sustainability_preferences else 69,
-                        description=(
-                            f"Replacing {TRANSPORT_LABELS.get(ctx.transport_mode, ctx.transport_mode)} on two or more "
-                            f"{ctx.commute_distance_km:.0f} km commute days cuts ~{round(daily_co2 * 2, 1)} kg CO₂e per "
-                            f"shifted pair ({weekly_co2} kg/wk at full shift)."
-                        ),
-                        reasoning=(
-                            f"DEFRA/EPA passenger emission factors show {alt_label} produces {savings['reduction_pct']}% less CO₂e "
-                            f"per km than {TRANSPORT_LABELS.get(ctx.transport_mode, ctx.transport_mode)} while easing urban NO₂."
-                        ),
-                        instructions=[
-                            f"Pick 2 predictable days this week to commute via {alt_label}.",
-                            "Pre-load your transit card or coordinate a shared pickup window tonight.",
-                        ],
-                        expected_benefit=f"Saves ~{daily_co2} kg CO₂e per shifted commute day and cuts tailpipe particulates.",
-                        relevant_context=[
-                            f"Current mode: {TRANSPORT_LABELS.get(ctx.transport_mode, ctx.transport_mode)}",
-                            f"Distance: {ctx.commute_distance_km:.0f} km/day",
-                        ],
-                        estimated_minutes=15,
-                        estimated_co2_saved_kg=round(daily_co2, 2),
-                    )
-                )
-        elif ctx.transport_mode in ("metro_transit", "bicycle_walk"):
-            petrol_comparison = compute_commute_savings(
-                "petrol_car",
-                ctx.transport_mode,
-                ctx.commute_distance_km,
-                max(1, ctx.commute_days_per_week),
-            )
-            candidates.append(
-                _CandidateRule(
-                    rule_id="transport_active_transit_route_optimize",
-                    title="Use low-traffic feeder lanes on your active/transit route",
-                    category="transportation",
-                    time_slot="morning",
-                    activity_group="travel",
-                    base_score=76 if ctx.transport_mode == "bicycle_walk" else 70,
-                    description=(
-                        f"Your {TRANSPORT_LABELS.get(ctx.transport_mode, ctx.transport_mode)} routine already avoids "
-                        f"~{petrol_comparison['daily_saved_kg']} kg CO₂e per commute day compared with solo petrol driving."
-                    ),
-                    reasoning=(
-                        "Choosing calmer parallel streets for walking or cycling legs reduces localized NO₂ and brake-dust "
-                        "inhalation by moving away from exhaust plumes."
-                    ),
-                    instructions=[
-                        "Walk or ride one street parallel to dense multi-lane arterials whenever possible.",
-                        "Pause behind stop lines away from idling exhaust pipes at signal crossings.",
-                    ],
-                    expected_benefit=f"Sustains ~{petrol_comparison['weekly_saved_kg']} kg/wk avoided transport emissions with cleaner breathing.",
-                    relevant_context=[
-                        f"Current mode: {TRANSPORT_LABELS.get(ctx.transport_mode, ctx.transport_mode)}",
-                        f"Commute: {ctx.commute_distance_km:.0f} km/day",
-                    ],
-                    estimated_minutes=10,
-                    estimated_co2_saved_kg=round(float(petrol_comparison["daily_saved_kg"]), 2),
-                )
-            )
+        candidates.extend(_build_commute_rules(ctx, env, alt_label, savings))
     else:
-        # WFH / zero-commute sustainable travel & errand bundling
         candidates.append(
             _CandidateRule(
                 rule_id="sustainability_bundle_errands_low_carbon",
@@ -610,62 +678,161 @@ def _evaluate_travel_and_sustainability_candidates(
             )
         )
 
-    # Dedicated sustainability action for household energy / waste / plant-forward / plastic
-    pref_set = set(ctx.sustainability_preferences)
-    if "energy_efficiency" in pref_set or ctx.is_wfh:
-        candidates.append(
-            _CandidateRule(
-                rule_id="sustainability_offpeak_energy_trim",
-                title="Trim phantom workstation and appliance standby draw tonight",
-                category="sustainable_lifestyle",
-                time_slot="evening",
-                activity_group="sustainability",
-                base_score=68 if "energy_efficiency" in pref_set else 59,
-                description=(
-                    f"Shut down monitors, chargers, and entertainment strips at bedtime and shift heavy laundry/dish cycles "
-                    f"away from peak evening grid stress in {ctx.city}."
-                ),
-                reasoning=(
-                    "Reducing evening peak electricity demand eases regional fossil peaker generation, cutting both "
-                    "carbon footprint and downwind SO₂/NOx emissions."
-                ),
-                instructions=[
-                    "Flip power strips on monitors, docks, and chargers before bed.",
-                    "Set AC thermostats 1–2°C higher (using fan circulation) when leaving rooms empty.",
-                ],
-                expected_benefit="Cuts ~0.9 kg CO₂e/day in household peak electricity draw.",
-                relevant_context=["Sustainability: Energy efficiency", f"Routine: {ctx.work_study_routine}"],
-                estimated_minutes=5,
-                estimated_co2_saved_kg=0.9,
-            )
-        )
-    else:
-        candidates.append(
-            _CandidateRule(
-                rule_id="sustainability_zero_waste_reuse",
-                title="Prep reusable bottles, cloth bags, and plant-rich dinner swaps",
-                category="sustainable_lifestyle",
-                time_slot="evening",
-                activity_group="sustainability",
-                base_score=64,
-                description=(
-                    "Stage reusable carryalls and swap one high-footprint household item tonight to shrink single-use waste and lifecycle emissions."
-                ),
-                reasoning=(
-                    "Everyday material and food choices drive downstream methane and transport emissions alongside local air hygiene."
-                ),
-                instructions=[
-                    "Place reusable grocery bags and stainless bottles by the main door for tomorrow.",
-                    "Keep kitchen organics separated cleanly to curb methane-producing landfill waste.",
-                ],
-                expected_benefit="Avoids ~0.7 kg CO₂e in packaging and disposable lifecycle waste.",
-                relevant_context=[f"Household: {ctx.family_size} member(s)", "Focus: Sustainable habits"],
-                estimated_minutes=10,
-                estimated_co2_saved_kg=0.7,
-            )
-        )
-
+    candidates.append(_build_sustainability_habit_rule(ctx))
     return candidates
+
+
+def _build_family_protection_rule(
+    ctx: ProcessedUserContext, env: ValidatedEnvironmentContext
+) -> _CandidateRule:
+    """Create household age-group and respiratory sensitivity guidance."""
+    groups_desc: List[str] = []
+    instructions: List[str] = []
+    if ctx.has_children:
+        groups_desc.append("children/infants")
+        instructions.append(
+            "Keep outdoor play to calm residential courtyards or shift crafts/reading indoors if AQI exceeds 100."
+        )
+        instructions.append("Wash children's hands and faces immediately after outdoor play.")
+    if ctx.has_older_adults:
+        groups_desc.append("older adults (65+)")
+        instructions.append("Schedule older family members' walks after mid-morning mist clears and keep steps unhurried.")
+    if ctx.has_respiratory_sensitivity:
+        groups_desc.append("respiratory-sensitive members")
+        instructions.append("Keep rescue inhalers or prescribed nasal rinses handy and monitor mild coughing or tightness.")
+    if not instructions:
+        instructions = [
+            "Share today's air outlook at breakfast so school and work members pack masks or water.",
+            "Prioritize the cleanest shared bedroom or living room for evening family rest.",
+        ]
+
+    score = 94 if (env.aqi_tier >= 3 and ctx.has_sensitive_members) else (89 if (env.aqi_tier >= 2 and ctx.has_sensitive_members) else 73)
+    return _CandidateRule(
+        rule_id="family_sensitive_household_protection",
+        title=f"Tailor daily exposure buffers for {', '.join(groups_desc) or 'your household'}",
+        category="family_precautions",
+        time_slot="morning",
+        activity_group="indoor",
+        base_score=score,
+        safety_critical=bool(env.aqi_tier >= 3 and ctx.has_sensitive_members),
+        description=(
+            f"Your {ctx.family_size}-person household includes {', '.join(groups_desc) or 'multiple members'}. "
+            f"Coordinate school, balcony, and recovery spaces around {ctx.location_name}'s air conditions."
+        ),
+        reasoning=(
+            "Developing lungs in children, reduced cardiovascular reserve in older adults, and sensitive airways "
+            "react strongly at lower PM2.5 and ozone levels than healthy young adults."
+        ),
+        instructions=instructions[:4],
+        expected_benefit="Lowers symptom flare-ups across the most vulnerable household members.",
+        relevant_context=[
+            f"Household: {ctx.family_size} member(s)",
+            f"Groups: {', '.join(groups_desc) or 'Mixed household'}",
+        ],
+        estimated_minutes=10,
+    )
+
+
+def _build_weather_planning_rule(
+    ctx: ProcessedUserContext, env: ValidatedEnvironmentContext
+) -> _CandidateRule:
+    """Select one weather-aware dispersion or washout planning recommendation."""
+    temp_str = _format_temp(env.temperature_c, ctx.temperature_unit)
+    if env.is_rainy:
+        return _CandidateRule(
+            rule_id="weather_rain_washout_commute_plan",
+            title="Plan damp-weather travel during rain-assisted particle washout",
+            category="weather_planning",
+            time_slot="afternoon",
+            activity_group="travel",
+            base_score=76,
+            description=(
+                f"Measured precipitation ({env.precipitation_mm:.1f} mm) in {ctx.location_name} helps wet-scrub "
+                "coarse dust, while slippery roads slow traffic."
+            ),
+            reasoning=(
+                "Rainfall captures suspended PM10 road dust, yet traffic slowdowns during rain can trap tailpipe fumes "
+                "in congested intersections."
+            ),
+            instructions=[
+                "Carry waterproof outerwear and add 10–15 minutes to transit connections.",
+                "Dry damp coats and shoes near an exhaust-ventilated entry to prevent indoor mold growth.",
+            ],
+            expected_benefit="Balances rain-scrubbed dust benefits with safe commute timing and dry indoor air.",
+            relevant_context=[f"Precipitation: {env.precipitation_mm:.1f} mm", f"Temp: {temp_str}"],
+            estimated_minutes=10,
+        )
+    if env.is_cold_inversion_risk or env.stagnation_risk:
+        return _CandidateRule(
+            rule_id="weather_stagnation_inversion_buffer",
+            title="Guard evening air against calm-wind stagnation trapping",
+            category="weather_planning",
+            time_slot="evening",
+            activity_group="indoor",
+            base_score=85 if env.aqi_tier >= 2 else 74,
+            safety_critical=env.aqi_tier >= 3,
+            description=(
+                f"Light wind ({env.wind_speed_kmh if env.wind_speed_kmh is not None else 'low'} km/h {env.wind_compass}) "
+                f"at {temp_str} creates atmospheric stagnation after dusk, trapping road smoke near street level."
+            ),
+            reasoning=(
+                "When surface winds drop below 8 km/h and evening temperatures cool, a low boundary-layer lid "
+                "prevents vehicle and biomass plumes from dispersing vertically."
+            ),
+            instructions=[
+                "Finish outdoor errands or dog walks before sunset when thermal mixing weakens.",
+                "Close perimeter windows tightly after 18:00 and avoid outdoor burning near balconies.",
+            ],
+            expected_benefit="Sidesteps sudden evening surface PM2.5 accumulation caused by stagnant winds.",
+            relevant_context=[f"Wind: {env.wind_speed_kmh} km/h {env.wind_compass}", f"Temp: {temp_str}"],
+            estimated_minutes=10,
+        )
+    if env.temperature_c is not None and env.temperature_c >= 32.0:
+        return _CandidateRule(
+            rule_id="weather_heat_ozone_afternoon_pacing",
+            title="Avoid midday heat & sunlight-driven ozone buildup",
+            category="weather_planning",
+            time_slot="afternoon",
+            activity_group="outdoor",
+            base_score=78,
+            description=(
+                f"Warm conditions ({temp_str}) intensify photochemical ozone formation and thermal strain "
+                f"across sunny midday hours in {ctx.location_name}."
+            ),
+            reasoning=(
+                "Bright sunlight and heat accelerate reactions between vehicle NOx and VOCs to elevate afternoon ozone."
+            ),
+            instructions=[
+                "Shift outdoor errands before 10:30 or toward evening breeze windows.",
+                "Hydrate proactively and shade sunlit west-facing windows indoors.",
+            ],
+            expected_benefit="Cuts afternoon ozone airway stress and indoor cooling demand.",
+            relevant_context=[f"Temp: {temp_str}", f"Humidity: {env.humidity_pct or '—'}%"],
+            estimated_minutes=10,
+        )
+    return _CandidateRule(
+        rule_id="weather_dispersion_comfort_briefing",
+        title="Align errands with daytime breeze & thermal comfort",
+        category="weather_planning",
+        time_slot="afternoon",
+        activity_group="outdoor",
+        base_score=60,
+        description=(
+            f"Current weather in {ctx.location_name} sits at {temp_str} with "
+            f"{env.wind_speed_kmh if env.wind_speed_kmh is not None else 'moderate'} km/h winds ({env.wind_compass})."
+        ),
+        reasoning="Matching ventilation and outdoor tasks to steady daytime wind direction clears street plumes faster.",
+        instructions=[
+            "Keep breathable layers ready for temperature dips between shade and open streets.",
+            "Check humidity comfort indoors and avoid overheating closed rooms.",
+        ],
+        expected_benefit="Optimizes outdoor comfort and prevents energy waste on unnecessary heating/cooling.",
+        relevant_context=[
+            f"Temp: {temp_str}",
+            f"Wind: {env.wind_speed_kmh or '—'} km/h {env.wind_compass}",
+        ],
+        estimated_minutes=5,
+    )
 
 
 def _evaluate_family_and_weather_candidates(
@@ -674,175 +841,9 @@ def _evaluate_family_and_weather_candidates(
 ) -> List[_CandidateRule]:
     """Generate age-group-specific family precautions and weather-aware planning actions."""
     candidates: List[_CandidateRule] = []
-
     if ctx.has_sensitive_members or ctx.family_size >= 3:
-        groups_desc: List[str] = []
-        instructions: List[str] = []
-        if ctx.has_children:
-            groups_desc.append("children/infants")
-            instructions.append(
-                "Keep outdoor play to calm residential courtyards or shift crafts/reading indoors if AQI exceeds 100."
-            )
-            instructions.append("Wash children's hands and faces immediately after outdoor play.")
-        if ctx.has_older_adults:
-            groups_desc.append("older adults (65+)")
-            instructions.append(
-                "Schedule older family members' walks after mid-morning mist clears and keep steps unhurried."
-            )
-        if ctx.has_respiratory_sensitivity:
-            groups_desc.append("respiratory-sensitive members")
-            instructions.append(
-                "Keep rescue inhalers or prescribed nasal rinses handy and monitor mild coughing or tightness."
-            )
-        if not instructions:
-            instructions = [
-                "Share today's air outlook at breakfast so school and work members pack masks or water.",
-                "Prioritize the cleanest shared bedroom or living room for evening family rest.",
-            ]
-
-        score = 89 if (env.aqi_tier >= 2 and ctx.has_sensitive_members) else 73
-        if env.aqi_tier >= 3 and ctx.has_sensitive_members:
-            score = 94
-
-        candidates.append(
-            _CandidateRule(
-                rule_id="family_sensitive_household_protection",
-                title=f"Tailor daily exposure buffers for {', '.join(groups_desc) or 'your household'}",
-                category="family_precautions",
-                time_slot="morning",
-                activity_group="indoor",
-                base_score=score,
-                safety_critical=bool(env.aqi_tier >= 3 and ctx.has_sensitive_members),
-                description=(
-                    f"Your {ctx.family_size}-person household includes {', '.join(groups_desc) or 'multiple members'}. "
-                    f"Coordinate school, balcony, and recovery spaces around {ctx.location_name}'s air conditions."
-                ),
-                reasoning=(
-                    "Developing lungs in children, reduced cardiovascular reserve in older adults, and sensitive airways "
-                    "react strongly at lower PM2.5 and ozone levels than healthy young adults."
-                ),
-                instructions=instructions[:4],
-                expected_benefit="Lowers symptom flare-ups across the most vulnerable household members.",
-                relevant_context=[
-                    f"Household: {ctx.family_size} member(s)",
-                    f"Groups: {', '.join(groups_desc) or 'Mixed household'}",
-                ],
-                estimated_minutes=10,
-            )
-        )
-
-    # Weather-aware planning card
-    temp_str = _format_temp(env.temperature_c, ctx.temperature_unit)
-    if env.is_rainy:
-        candidates.append(
-            _CandidateRule(
-                rule_id="weather_rain_washout_commute_plan",
-                title="Plan damp-weather travel during rain-assisted particle washout",
-                category="weather_planning",
-                time_slot="afternoon",
-                activity_group="travel",
-                base_score=76,
-                description=(
-                    f"Measured precipitation ({env.precipitation_mm:.1f} mm) in {ctx.location_name} helps wet-scrub "
-                    "coarse dust, while slippery roads slow traffic."
-                ),
-                reasoning=(
-                    "Rainfall captures suspended PM10 road dust, yet traffic slowdowns during rain can trap tailpipe fumes "
-                    "in congested intersections."
-                ),
-                instructions=[
-                    "Carry waterproof outerwear and add 10–15 minutes to transit connections.",
-                    "Dry damp coats and shoes near an exhaust-ventilated entry to prevent indoor mold growth.",
-                ],
-                expected_benefit="Balances rain-scrubbed dust benefits with safe commute timing and dry indoor air.",
-                relevant_context=[f"Precipitation: {env.precipitation_mm:.1f} mm", f"Temp: {temp_str}"],
-                estimated_minutes=10,
-            )
-        )
-    elif env.is_cold_inversion_risk or env.stagnation_risk:
-        candidates.append(
-            _CandidateRule(
-                rule_id="weather_stagnation_inversion_buffer",
-                title="Guard evening air against calm-wind stagnation trapping",
-                category="weather_planning",
-                time_slot="evening",
-                activity_group="indoor",
-                base_score=85 if env.aqi_tier >= 2 else 74,
-                safety_critical=env.aqi_tier >= 3,
-                description=(
-                    f"Light wind ({env.wind_speed_kmh if env.wind_speed_kmh is not None else 'low'} km/h {env.wind_compass}) "
-                    f"at {temp_str} creates atmospheric stagnation after dusk, trapping road smoke near street level."
-                ),
-                reasoning=(
-                    "When surface winds drop below 8 km/h and evening temperatures cool, a low boundary-layer lid "
-                    "prevents vehicle and biomass plumes from dispersing vertically."
-                ),
-                instructions=[
-                    "Finish outdoor errands or dog walks before sunset when thermal mixing weakens.",
-                    "Close perimeter windows tightly after 18:00 and avoid outdoor burning near balconies.",
-                ],
-                expected_benefit="Sidesteps sudden evening surface PM2.5 accumulation caused by stagnant winds.",
-                relevant_context=[
-                    f"Wind: {env.wind_speed_kmh} km/h {env.wind_compass}",
-                    f"Temp: {temp_str}",
-                ],
-                estimated_minutes=10,
-            )
-        )
-    elif env.temperature_c is not None and env.temperature_c >= 32.0:
-        candidates.append(
-            _CandidateRule(
-                rule_id="weather_heat_ozone_afternoon_pacing",
-                title="Avoid midday heat & sunlight-driven ozone buildup",
-                category="weather_planning",
-                time_slot="afternoon",
-                activity_group="outdoor",
-                base_score=78,
-                description=(
-                    f"Warm conditions ({temp_str}) intensify photochemical ozone formation and thermal strain "
-                    f"across sunny midday hours in {ctx.location_name}."
-                ),
-                reasoning=(
-                    "Bright sunlight and heat accelerate reactions between vehicle NOx and VOCs to elevate afternoon ozone."
-                ),
-                instructions=[
-                    "Shift outdoor errands before 10:30 or toward evening breeze windows.",
-                    "Hydrate proactively and shade sunlit west-facing windows indoors.",
-                ],
-                expected_benefit="Cuts afternoon ozone airway stress and indoor cooling demand.",
-                relevant_context=[f"Temp: {temp_str}", f"Humidity: {env.humidity_pct or '—'}%"],
-                estimated_minutes=10,
-            )
-        )
-    else:
-        candidates.append(
-            _CandidateRule(
-                rule_id="weather_dispersion_comfort_briefing",
-                title="Align errands with daytime breeze & thermal comfort",
-                category="weather_planning",
-                time_slot="afternoon",
-                activity_group="outdoor",
-                base_score=60,
-                description=(
-                    f"Current weather in {ctx.location_name} sits at {temp_str} with "
-                    f"{env.wind_speed_kmh if env.wind_speed_kmh is not None else 'moderate'} km/h winds ({env.wind_compass})."
-                ),
-                reasoning=(
-                    "Matching ventilation and outdoor tasks to steady daytime wind direction clears street plumes faster."
-                ),
-                instructions=[
-                    "Keep breathable layers ready for temperature dips between shade and open streets.",
-                    "Check humidity comfort indoors and avoid overheating closed rooms.",
-                ],
-                expected_benefit="Optimizes outdoor comfort and prevents energy waste on unnecessary heating/cooling.",
-                relevant_context=[
-                    f"Temp: {temp_str}",
-                    f"Wind: {env.wind_speed_kmh or '—'} km/h {env.wind_compass}",
-                ],
-                estimated_minutes=5,
-            )
-        )
-
+        candidates.append(_build_family_protection_rule(ctx, env))
+    candidates.append(_build_weather_planning_rule(ctx, env))
     return candidates
 
 

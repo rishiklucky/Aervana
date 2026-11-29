@@ -17,10 +17,23 @@ from app.core.exceptions import register_exception_handlers
 
 
 class SecurityHeadersMiddleware:
-    """Pure ASGI middleware applying baseline security headers across all routes."""
+    """Pure ASGI middleware applying hardened HTTP security headers across all routes."""
 
-    def __init__(self, app) -> None:
+    _CSP_POLICY = (
+        "default-src 'self'; "
+        "script-src 'self'; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        "font-src 'self' data: https://fonts.gstatic.com; "
+        "img-src 'self' data: blob: https://*.tile.openstreetmap.org; "
+        "connect-src 'self'; "
+        "frame-ancestors 'none'; "
+        "base-uri 'self'; "
+        "form-action 'self'"
+    )
+
+    def __init__(self, app, is_production: bool = False) -> None:
         self.app = app
+        self.is_production = is_production
 
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] != "http":
@@ -36,7 +49,14 @@ class SecurityHeadersMiddleware:
                     (b"x-frame-options", b"DENY"),
                     (b"referrer-policy", b"strict-origin-when-cross-origin"),
                     (b"permissions-policy", b"geolocation=(), microphone=(), camera=()"),
+                    (b"x-permitted-cross-domain-policies", b"none"),
                 ]
+                if not path.startswith(("/docs", "/redoc")):
+                    extra_headers.append((b"content-security-policy", self._CSP_POLICY.encode("ascii")))
+                if self.is_production:
+                    extra_headers.append(
+                        (b"strict-transport-security", b"max-age=31536000; includeSubDomains")
+                    )
                 if "/api/v1/auth" in path or "/api/v1/profile" in path:
                     extra_headers.append((b"cache-control", b"no-store"))
                 headers.extend(extra_headers)
@@ -74,17 +94,21 @@ def create_app(
     settings = settings_override or get_settings()
     _configure_logging(settings.log_level)
 
+    is_production = settings.environment == "production"
     app = FastAPI(
         title=f"{settings.app_name} API",
         description="Environmental intelligence & lifestyle assistant backend.",
         version=settings.app_version,
         lifespan=lifespan,
+        docs_url=None if is_production else "/docs",
+        redoc_url=None if is_production else "/redoc",
+        openapi_url=None if is_production else "/openapi.json",
     )
     app.state.settings = settings
     if settings_override is not None:
         app.dependency_overrides[get_settings] = lambda: settings
 
-    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware, is_production=is_production)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
@@ -98,12 +122,14 @@ def create_app(
 
     @app.get("/api", tags=["System"], summary="API service metadata")
     async def api_root() -> dict:
-        return {
+        payload = {
             "app": settings.app_name,
             "tagline": "Breathe Better. Live Brighter.",
             "health": f"{settings.api_v1_prefix}/health",
-            "docs": "/docs",
         }
+        if not is_production:
+            payload["docs"] = "/docs"
+        return payload
 
     dist_root = (frontend_dist_dir or _DEFAULT_FRONTEND_DIST).resolve()
     index_html = dist_root / "index.html"
@@ -133,12 +159,14 @@ def create_app(
 
         @app.get("/", tags=["System"], summary="Service root")
         async def service_root() -> dict:
-            return {
+            payload = {
                 "app": settings.app_name,
                 "tagline": "Breathe Better. Live Brighter.",
                 "health": f"{settings.api_v1_prefix}/health",
-                "docs": "/docs",
             }
+            if not is_production:
+                payload["docs"] = "/docs"
+            return payload
 
     return app
 

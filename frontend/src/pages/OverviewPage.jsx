@@ -391,7 +391,13 @@ export default function OverviewPage() {
             </div>
 
             {weeklyTrendData.length > 0 ? (
-              <div className="h-32 w-full min-w-0">
+              <figure
+                className="h-32 w-full min-w-0 m-0"
+                aria-label="7-day regional AQI bar chart"
+              >
+                <figcaption className="sr-only">
+                  {`7-day regional AQI trend with ${weeklyTrendData.length} daily averages.`}
+                </figcaption>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={weeklyTrendData} margin={{ top: 6, right: 4, left: 4, bottom: 0 }}>
                     <XAxis
@@ -416,7 +422,7 @@ export default function OverviewPage() {
                     </Bar>
                   </BarChart>
                 </ResponsiveContainer>
-              </div>
+              </figure>
             ) : (
               <div className="h-32 rounded-lg bg-surface border border-outline-variant flex items-center justify-center p-md text-center">
                 <span className="font-body text-body-sm text-on-surface-variant">

@@ -756,7 +756,7 @@ describe('Phase 2 & 3 Auth, Environmental Telemetry, Charts & Leaflet Map', () =
     expect(
       await screen.findByText('Measured US EPA AQI 146, PM2.5 53.6 µg/m³.')
     ).toBeInTheDocument();
-    expect(screen.getByText(/Gemini · gemini-4-hydrogen/i)).toBeInTheDocument();
+    expect(screen.getByText('AQI 146 · Unhealthy for Sensitive Groups')).toBeInTheDocument();
 
     // Test API failure error notice and input recovery
     aiApi.sendAiChatMessage.mockRejectedValueOnce({ message: 'AI quota temporarily saturated.' });

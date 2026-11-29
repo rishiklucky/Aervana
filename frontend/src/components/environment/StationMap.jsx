@@ -61,7 +61,11 @@ export default function StationMap({
         />
       </div>
 
-      <div className="relative h-64 sm:h-72 w-full rounded-lg overflow-hidden border border-outline-variant bg-surface z-0">
+      <div
+        role="region"
+        aria-label={`Interactive air quality monitoring map near ${locationName}`}
+        className="relative h-64 sm:h-72 w-full rounded-lg overflow-hidden border border-outline-variant bg-surface z-0"
+      >
         <MapContainer
           center={center}
           zoom={11}
@@ -149,12 +153,17 @@ export default function StationMap({
 
       {/* Station List Table/Chips */}
       {validStations.length > 0 ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-sm">
+        <div
+          role="list"
+          aria-label="Nearby monitoring stations summary"
+          className="grid grid-cols-1 sm:grid-cols-2 gap-sm"
+        >
           {validStations.slice(0, 4).map((st) => {
             const pm25 = st.measurements.find((m) => m.parameter === 'pm25');
             return (
               <div
                 key={st.station_id}
+                role="listitem"
                 className="p-sm rounded-md bg-surface border border-outline-variant flex items-center justify-between gap-sm min-w-0"
               >
                 <div className="flex flex-col min-w-0">

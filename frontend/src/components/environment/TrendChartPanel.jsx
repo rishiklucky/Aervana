@@ -78,7 +78,13 @@ export default function TrendChartPanel({
       </div>
 
       {hasData ? (
-        <div className="h-64 w-full min-w-0">
+        <figure
+          className="h-64 w-full min-w-0 m-0"
+          aria-label={`${range === '24h' ? '24-hour' : '7-day'} ${metricConfig.label} trend chart`}
+        >
+          <figcaption className="sr-only">
+            {`Showing ${rawSeries.length} points for ${metricConfig.label}.`}
+          </figcaption>
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={rawSeries} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
               <CartesianGrid stroke="#E6EAE6" strokeDasharray="4 4" vertical={false} />
@@ -109,7 +115,7 @@ export default function TrendChartPanel({
               />
             </AreaChart>
           </ResponsiveContainer>
-        </div>
+        </figure>
       ) : (
         <div className="h-64 rounded-lg bg-surface border border-outline-variant flex items-center justify-center p-lg text-center">
           <p className="font-body text-body-sm text-on-surface-variant">

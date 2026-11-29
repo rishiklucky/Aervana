@@ -514,6 +514,84 @@ async def get_current_environment(
     )
 
 
+def _prepare_stations_and_sensors(
+    lat: float, lon: float, raw_stations: List[dict]
+) -> Tuple[List[dict], List[MonitoringStation], List[int]]:
+    """Sort discovered OpenAQ stations by distance and extract active PM2.5 sensor IDs."""
+    enriched: List[dict] = []
+    for st in raw_stations:
+        st_copy = dict(st)
+        st_copy["distance_km"] = haversine_km(lat, lon, st_copy["lat"], st_copy["lon"])
+        enriched.append(st_copy)
+    enriched.sort(key=lambda s: s["distance_km"])
+    pm25_sensor_ids = [
+        sid
+        for sid in (st.pop("_pm25_sensor_id", None) for st in enriched)
+        if sid is not None
+    ]
+    return enriched, [MonitoringStation(**s) for s in enriched], pm25_sensor_ids
+
+
+def _compute_cache_policy(
+    *,
+    now: datetime,
+    settings: Settings,
+    used_stale_fallback: bool,
+    weather_dict: dict,
+    trend_24h: List[AirQualityTrendPoint],
+    openaq_status: str,
+    om_aq_status: str,
+    om_weather_status: str,
+) -> Tuple[datetime, float]:
+    """Select MongoDB freshness expiry and L1 memory TTL matching provider health."""
+    needs_fast_retry = (
+        used_stale_fallback
+        or not weather_dict.get("is_available")
+        or not trend_24h
+        or openaq_status in ("upstream_error", "rate_limited")
+    )
+    using_backup_only = not needs_fast_retry and (om_aq_status != "ok" or om_weather_status != "ok")
+    if needs_fast_retry:
+        return now + timedelta(seconds=_ENV_DEGRADED_TTL_SECONDS), _ENV_DEGRADED_L1_TTL_SECONDS
+    if using_backup_only:
+        return now + timedelta(minutes=5), 60.0
+    return now + timedelta(minutes=max(5, settings.env_cache_ttl_minutes)), _ENV_L1_TTL_SECONDS
+
+
+def _persist_snapshot_cache(
+    *,
+    db: Optional[Database],
+    snapshot: EnvironmentalSnapshotResponse,
+    location_key: str,
+    now: datetime,
+    expires_at: datetime,
+    use_l1: bool,
+    l1_key: Tuple[int, str],
+    l1_ttl: float,
+) -> None:
+    """Persist serialized snapshot into MongoDB retention cache and bounded L1 dict."""
+    if db is None:
+        return
+    serialized_payload = snapshot.model_dump(mode="json")
+    cache_record = {
+        "location_key": location_key,
+        "fetched_at": now,
+        "expires_at": expires_at,
+        "retain_until": now + timedelta(days=7),
+        "payload": serialized_payload,
+    }
+    db["environmental_snapshots"].update_one(
+        {"location_key": location_key},
+        {"$set": cache_record},
+        upsert=True,
+    )
+    if use_l1:
+        if len(_ENV_L1_CACHE) >= 128:
+            oldest_key = min(_ENV_L1_CACHE, key=lambda k: _ENV_L1_CACHE[k][0])
+            _ENV_L1_CACHE.pop(oldest_key, None)
+        _ENV_L1_CACHE[l1_key] = (monotonic() + l1_ttl, serialized_payload)
+
+
 async def _resolve_environment_locked(
     *,
     db: Optional[Database],
@@ -554,39 +632,20 @@ async def _resolve_environment_locked(
     # 2. Concurrent live upstream calls
     aq_client = openaq_client or OpenAQClient(settings)
     om_client = openmeteo_client or OpenMeteoClient(settings)
-
     (openaq_status, openaq_msg, raw_stations), (om_aq_status, raw_om_aq), weather_result = await asyncio.gather(
         aq_client.discover_stations_and_latest(lat, lon, radius_km=25, limit=8),
         om_client.fetch_air_quality(lat, lon),
         om_client.fetch_weather_with_fallback(lat, lon),
     )
     om_weather_status, weather_dict = weather_result
+    enriched_station_dicts, stations, pm25_sensor_ids = _prepare_stations_and_sensors(lat, lon, raw_stations)
 
-    # Attach exact distance to each valid station & sort closest first
-    stations: List[MonitoringStation] = []
-    enriched_station_dicts: List[dict] = []
-    for st in raw_stations:
-        st_copy = dict(st)
-        st_copy["distance_km"] = haversine_km(lat, lon, st_copy["lat"], st_copy["lon"])
-        enriched_station_dicts.append(st_copy)
-    enriched_station_dicts.sort(key=lambda s: s["distance_km"])
-    pm25_sensor_ids = [
-        sid
-        for sid in (st.pop("_pm25_sensor_id", None) for st in enriched_station_dicts)
-        if sid is not None
-    ]
-    stations = [MonitoringStation(**s) for s in enriched_station_dicts]
-
-    # 3. Graceful stale cache fallback if live AQ & weather providers all failed without backup
+    # 3. Graceful stale cache fallback if all live AQ & weather providers failed without backup
     if openaq_status != "ok" and om_aq_status != "ok" and not weather_dict.get("is_available"):
         if cached_doc is not None:
             stale_payload = dict(cached_doc["payload"])
             stale_payload["location_name"] = location_name
-            stale_payload["diagnostics"] = {
-                **stale_payload["diagnostics"],
-                "cache_hit": True,
-                "is_stale": True,
-            }
+            stale_payload["diagnostics"] = {**stale_payload["diagnostics"], "cache_hit": True, "is_stale": True}
             return EnvironmentalSnapshotResponse(**stale_payload)
         raise AervanaException(
             code="UPSTREAM_ENVIRONMENTAL_UNAVAILABLE",
@@ -594,7 +653,7 @@ async def _resolve_environment_locked(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
-    # 4. Deterministic unit validation, pollutant card construction, & partial cache recovery
+    # 4. Unit validation, partial cache salvage, and OpenAQ hourly trend backfill
     pollutant_cards, aqi_inputs = _build_pollutant_cards(enriched_station_dicts, raw_om_aq)
     trend_24h, trend_7d = _build_trends(raw_om_aq)
     used_stale_fallback = False
@@ -624,7 +683,6 @@ async def _resolve_environment_locked(
             trend_7d=trend_7d,
         )
 
-    # 4b. If Open-Meteo AQ trends remain empty on cold start, backfill from active OpenAQ hourly sensor data
     if (
         om_aq_status != "ok"
         and not trend_24h
@@ -633,10 +691,7 @@ async def _resolve_environment_locked(
         and (aq_client.transport is None or openaq_client is not None)
     ):
         try:
-            openaq_hours = await asyncio.wait_for(
-                aq_client.fetch_pm25_hourly_history(pm25_sensor_ids),
-                timeout=3.5,
-            )
+            openaq_hours = await asyncio.wait_for(aq_client.fetch_pm25_hourly_history(pm25_sensor_ids), timeout=3.5)
             fb_24h, fb_7d = _build_trends_from_openaq_hours(openaq_hours)
             if fb_24h:
                 trend_24h = fb_24h
@@ -646,27 +701,16 @@ async def _resolve_environment_locked(
             pass
 
     aqi_dict = calculate_overall_aqi(aqi_inputs)
-    needs_fast_retry = (
-        used_stale_fallback
-        or not weather_dict.get("is_available")
-        or not trend_24h
-        or openaq_status in ("upstream_error", "rate_limited")
+    expires_at, l1_ttl = _compute_cache_policy(
+        now=now,
+        settings=settings,
+        used_stale_fallback=used_stale_fallback,
+        weather_dict=weather_dict,
+        trend_24h=trend_24h,
+        openaq_status=openaq_status,
+        om_aq_status=om_aq_status,
+        om_weather_status=om_weather_status,
     )
-    using_backup_only = (
-        not needs_fast_retry
-        and (om_aq_status != "ok" or om_weather_status != "ok")
-    )
-    if needs_fast_retry:
-        expires_at = now + timedelta(seconds=_ENV_DEGRADED_TTL_SECONDS)
-        l1_ttl = _ENV_DEGRADED_L1_TTL_SECONDS
-    elif using_backup_only:
-        expires_at = now + timedelta(minutes=5)
-        l1_ttl = 60.0
-    else:
-        expires_at = now + timedelta(minutes=max(5, settings.env_cache_ttl_minutes))
-        l1_ttl = _ENV_L1_TTL_SECONDS
-
-    retain_until = now + timedelta(days=7)
 
     attributions = ["Open-Meteo Air Quality & Weather (CC BY 4.0)"]
     if "MET Norway" in str(weather_dict.get("source") or ""):
@@ -699,26 +743,16 @@ async def _resolve_environment_locked(
         ),
     )
 
-    if db is not None:
-        serialized_payload = snapshot.model_dump(mode="json")
-        cache_record = {
-            "location_key": location_key,
-            "fetched_at": now,
-            "expires_at": expires_at,
-            "retain_until": retain_until,
-            "payload": serialized_payload,
-        }
-        db["environmental_snapshots"].update_one(
-            {"location_key": location_key},
-            {"$set": cache_record},
-            upsert=True,
-        )
-        if use_l1:
-            if len(_ENV_L1_CACHE) >= 128:
-                oldest_key = min(_ENV_L1_CACHE, key=lambda k: _ENV_L1_CACHE[k][0])
-                _ENV_L1_CACHE.pop(oldest_key, None)
-            _ENV_L1_CACHE[l1_key] = (monotonic() + l1_ttl, serialized_payload)
-
+    _persist_snapshot_cache(
+        db=db,
+        snapshot=snapshot,
+        location_key=location_key,
+        now=now,
+        expires_at=expires_at,
+        use_l1=use_l1,
+        l1_key=l1_key,
+        l1_ttl=l1_ttl,
+    )
     return snapshot
 
 

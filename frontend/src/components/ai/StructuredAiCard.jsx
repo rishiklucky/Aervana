@@ -13,16 +13,14 @@ export default function StructuredAiCard({ message, onSelectFollowUp, disabled =
   }
 
   return (
-    <article className="bg-surface border border-outline-variant rounded-xl p-lg lg:p-xl flex flex-col gap-md">
+    <article
+      aria-label="Structured environmental guidance"
+      className="bg-surface border border-outline-variant rounded-xl p-lg lg:p-xl flex flex-col gap-md"
+    >
       <div className="flex items-center justify-between gap-sm flex-wrap">
         <div className="flex items-center gap-xs text-primary flex-wrap">
           <Sparkles className="w-4 h-4 text-secondary shrink-0" aria-hidden="true" />
           <span className="font-title text-title-md">Aervana Intelligence</span>
-          {/* <span className="rounded-full bg-surface-container-low px-sm py-0.5 font-label text-label-sm text-on-surface-variant">
-            {message.ai_provider_status === 'gemini_validated'
-              ? `Gemini${message.ai_model ? ` · ${message.ai_model}` : ''}`
-              : 'Deterministic Context'}
-          </span> */}
         </div>
         <StatusBadge
           tone={structured.badge_tone || 'info'}
@@ -32,23 +30,23 @@ export default function StructuredAiCard({ message, onSelectFollowUp, disabled =
       </div>
 
       <div className="flex flex-col gap-xs">
-        <span className="font-label text-label-md text-primary">Short answer</span>
+        <h3 className="font-label text-label-md text-primary">Short answer</h3>
         <p className="font-body text-body-md text-on-surface break-words">
           {structured.short_answer}
         </p>
       </div>
 
       <div className="flex flex-col gap-xs rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
-        <span className="font-label text-label-md text-primary">
+        <h3 className="font-label text-label-md text-primary">
           Measured environmental context
-        </span>
+        </h3>
         <p className="font-body text-body-sm text-on-surface-variant break-words">
           {structured.environmental_context}
         </p>
       </div>
 
       <div className="flex flex-col gap-xs">
-        <span className="font-label text-label-md text-primary">Recommended actions</span>
+        <h3 className="font-label text-label-md text-primary">Recommended actions</h3>
         <ul className="list-disc pl-lg font-body text-body-sm text-on-surface-variant flex flex-col gap-xs">
           {(structured.recommended_actions || []).map((action, idx) => (
             <li key={idx} className="break-words">
@@ -59,14 +57,18 @@ export default function StructuredAiCard({ message, onSelectFollowUp, disabled =
       </div>
 
       <div className="flex flex-col gap-xs">
-        <span className="font-label text-label-md text-primary">Why it matters</span>
+        <h3 className="font-label text-label-md text-primary">Why it matters</h3>
         <p className="font-body text-body-sm text-on-surface-variant break-words">
           {structured.why_it_matters}
         </p>
       </div>
 
       {structured.follow_up_suggestions?.length > 0 && (
-        <div className="flex flex-wrap gap-xs pt-xs">
+        <div
+          role="group"
+          aria-label="Suggested follow-up questions"
+          className="flex flex-wrap gap-xs pt-xs"
+        >
           {structured.follow_up_suggestions.map((followUp) => (
             <button
               key={followUp}
