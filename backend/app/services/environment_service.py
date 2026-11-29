@@ -29,7 +29,6 @@ from app.services.engine.aqi_calculator import (
 from app.services.external.openaq_client import OpenAQClient
 from app.services.external.openmeteo_client import (
     OpenMeteoClient,
-    normalize_weather_payload,
     parse_openmeteo_utc,
 )
 from app.utils.geo import haversine_km, make_grid_key
@@ -220,6 +219,67 @@ def _build_trends(raw_openmeteo_aq: Optional[dict]) -> Tuple[List[AirQualityTren
     return points_24h, points_7d
 
 
+def _build_trends_from_openaq_hours(rows: List[dict]) -> Tuple[List[AirQualityTrendPoint], List[AirQualityTrendPoint]]:
+    """Build 24h and 7d PM2.5 + AQI trend points from OpenAQ v3 sensor hourly averages."""
+    if not rows:
+        return [], []
+
+    now = datetime.now(timezone.utc)
+    cutoff_24h = now - timedelta(hours=24)
+    hourly_items: List[Tuple[datetime, float, Optional[int]]] = []
+    daily_buckets: Dict[str, List[Tuple[float, Optional[int]]]] = {}
+
+    for row in rows:
+        val = row.get("value")
+        if val is None or isinstance(val, bool):
+            continue
+        try:
+            pm25 = float(val)
+        except (TypeError, ValueError):
+            continue
+        if math.isnan(pm25) or pm25 < 0:
+            continue
+        ts_raw = ((row.get("period") or {}).get("datetimeFrom") or {}).get("utc")
+        ts = parse_openmeteo_utc(ts_raw)
+        if ts is None:
+            continue
+        sub_aqi = compute_sub_index("pm25", pm25, "µg/m³")
+        hourly_items.append((ts, pm25, sub_aqi))
+        daily_buckets.setdefault(ts.strftime("%Y-%m-%d"), []).append((pm25, sub_aqi))
+
+    hourly_items.sort(key=lambda item: item[0])
+    points_24h = [
+        AirQualityTrendPoint(
+            timestamp=ts,
+            label=ts.strftime("%H:%M UTC"),
+            pm25=round(pm25, 1),
+            pm10=None,
+            no2=None,
+            o3=None,
+            calculated_aqi=sub_aqi,
+        )
+        for ts, pm25, sub_aqi in hourly_items
+        if ts >= cutoff_24h
+    ]
+
+    points_7d: List[AirQualityTrendPoint] = []
+    for day_key in sorted(daily_buckets.keys())[-7:]:
+        entries = daily_buckets[day_key]
+        valid_p25 = [p for p, _ in entries]
+        valid_aqi = [a for _, a in entries if a is not None]
+        day_dt = datetime.strptime(day_key, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        points_7d.append(
+            AirQualityTrendPoint(
+                timestamp=day_dt,
+                label=day_dt.strftime("%a"),
+                pm25=round(sum(valid_p25) / len(valid_p25), 1) if valid_p25 else None,
+                pm10=None,
+                calculated_aqi=round(sum(valid_aqi) / len(valid_aqi)) if valid_aqi else None,
+            )
+        )
+    return points_24h, points_7d
+
+
 async def search_locations(
     query: str,
     settings: Settings,
@@ -267,12 +327,11 @@ def _recompute_freshness_minutes(measured_at: object, now: datetime) -> Optional
 
 
 def _is_snapshot_degraded(payload: dict) -> bool:
-    """Detect whether a cached snapshot has failed providers, missing weather, or empty trends."""
+    """Detect whether a cached snapshot lacks live weather/trends or relies on stale fallback."""
     diagnostics = payload.get("diagnostics") or {}
     weather = payload.get("weather") or {}
     return bool(
-        diagnostics.get("openmeteo_aq_status") != "ok"
-        or diagnostics.get("openmeteo_weather_status") != "ok"
+        diagnostics.get("is_stale")
         or diagnostics.get("openaq_status") in ("upstream_error", "rate_limited")
         or not weather.get("is_available")
         or not payload.get("trend_24h")
@@ -496,27 +555,30 @@ async def _resolve_environment_locked(
     aq_client = openaq_client or OpenAQClient(settings)
     om_client = openmeteo_client or OpenMeteoClient(settings)
 
-    (openaq_status, openaq_msg, raw_stations), (om_aq_status, raw_om_aq), (
-        om_weather_status,
-        raw_om_weather,
-    ) = await asyncio.gather(
+    (openaq_status, openaq_msg, raw_stations), (om_aq_status, raw_om_aq), weather_result = await asyncio.gather(
         aq_client.discover_stations_and_latest(lat, lon, radius_km=25, limit=8),
         om_client.fetch_air_quality(lat, lon),
-        om_client.fetch_weather(lat, lon),
+        om_client.fetch_weather_with_fallback(lat, lon),
     )
+    om_weather_status, weather_dict = weather_result
 
     # Attach exact distance to each valid station & sort closest first
     stations: List[MonitoringStation] = []
     enriched_station_dicts: List[dict] = []
     for st in raw_stations:
-        dist = haversine_km(lat, lon, st["lat"], st["lon"])
-        st["distance_km"] = dist
-        enriched_station_dicts.append(st)
+        st_copy = dict(st)
+        st_copy["distance_km"] = haversine_km(lat, lon, st_copy["lat"], st_copy["lon"])
+        enriched_station_dicts.append(st_copy)
     enriched_station_dicts.sort(key=lambda s: s["distance_km"])
+    pm25_sensor_ids = [
+        sid
+        for sid in (st.pop("_pm25_sensor_id", None) for st in enriched_station_dicts)
+        if sid is not None
+    ]
     stations = [MonitoringStation(**s) for s in enriched_station_dicts]
 
-    # 3. Graceful stale cache fallback if BOTH live AQ & weather sources failed
-    if openaq_status != "ok" and om_aq_status != "ok" and om_weather_status != "ok":
+    # 3. Graceful stale cache fallback if live AQ & weather providers all failed without backup
+    if openaq_status != "ok" and om_aq_status != "ok" and not weather_dict.get("is_available"):
         if cached_doc is not None:
             stale_payload = dict(cached_doc["payload"])
             stale_payload["location_name"] = location_name
@@ -534,7 +596,6 @@ async def _resolve_environment_locked(
 
     # 4. Deterministic unit validation, pollutant card construction, & partial cache recovery
     pollutant_cards, aqi_inputs = _build_pollutant_cards(enriched_station_dicts, raw_om_aq)
-    weather_dict = normalize_weather_payload(raw_om_weather)
     trend_24h, trend_7d = _build_trends(raw_om_aq)
     used_stale_fallback = False
 
@@ -563,21 +624,53 @@ async def _resolve_environment_locked(
             trend_7d=trend_7d,
         )
 
-    aqi_dict = calculate_overall_aqi(aqi_inputs)
-    is_degraded = (
+    # 4b. If Open-Meteo AQ trends remain empty on cold start, backfill from active OpenAQ hourly sensor data
+    if (
         om_aq_status != "ok"
-        or om_weather_status != "ok"
-        or openaq_status in ("upstream_error", "rate_limited")
+        and not trend_24h
+        and openaq_status == "ok"
+        and pm25_sensor_ids
+        and (aq_client.transport is None or openaq_client is not None)
+    ):
+        try:
+            openaq_hours = await asyncio.wait_for(
+                aq_client.fetch_pm25_hourly_history(pm25_sensor_ids),
+                timeout=3.5,
+            )
+            fb_24h, fb_7d = _build_trends_from_openaq_hours(openaq_hours)
+            if fb_24h:
+                trend_24h = fb_24h
+            if fb_7d and not trend_7d:
+                trend_7d = fb_7d
+        except (asyncio.TimeoutError, Exception):
+            pass
+
+    aqi_dict = calculate_overall_aqi(aqi_inputs)
+    needs_fast_retry = (
+        used_stale_fallback
         or not weather_dict.get("is_available")
+        or not trend_24h
+        or openaq_status in ("upstream_error", "rate_limited")
     )
-    expires_at = now + (
-        timedelta(seconds=_ENV_DEGRADED_TTL_SECONDS)
-        if is_degraded
-        else timedelta(minutes=max(5, settings.env_cache_ttl_minutes))
+    using_backup_only = (
+        not needs_fast_retry
+        and (om_aq_status != "ok" or om_weather_status != "ok")
     )
-    l1_ttl = _ENV_DEGRADED_L1_TTL_SECONDS if is_degraded else _ENV_L1_TTL_SECONDS
+    if needs_fast_retry:
+        expires_at = now + timedelta(seconds=_ENV_DEGRADED_TTL_SECONDS)
+        l1_ttl = _ENV_DEGRADED_L1_TTL_SECONDS
+    elif using_backup_only:
+        expires_at = now + timedelta(minutes=5)
+        l1_ttl = 60.0
+    else:
+        expires_at = now + timedelta(minutes=max(5, settings.env_cache_ttl_minutes))
+        l1_ttl = _ENV_L1_TTL_SECONDS
+
+    retain_until = now + timedelta(days=7)
 
     attributions = ["Open-Meteo Air Quality & Weather (CC BY 4.0)"]
+    if "MET Norway" in str(weather_dict.get("source") or ""):
+        attributions.append("MET Norway Locationforecast 2.0 (CC BY 4.0)")
     if stations:
         attributions.insert(0, "OpenAQ API v3 Monitoring Stations")
     attributions.append("Map data © OpenStreetMap contributors")
@@ -612,6 +705,7 @@ async def _resolve_environment_locked(
             "location_key": location_key,
             "fetched_at": now,
             "expires_at": expires_at,
+            "retain_until": retain_until,
             "payload": serialized_payload,
         }
         db["environmental_snapshots"].update_one(
@@ -642,6 +736,7 @@ async def discover_nearby_stations(
         lat, lon, radius_km=radius_km, limit=10
     )
     for st in raw_stations:
+        st.pop("_pm25_sensor_id", None)
         st["distance_km"] = haversine_km(lat, lon, st["lat"], st["lon"])
     raw_stations.sort(key=lambda s: s["distance_km"])
     stations = [MonitoringStation(**s) for s in raw_stations]

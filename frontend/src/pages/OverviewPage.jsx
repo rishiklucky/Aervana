@@ -162,10 +162,12 @@ export default function OverviewPage() {
                 ? `${snapshot.stations?.length ? `Nearest station: ${snapshot.stations[0].name}` : `Zone: ${activeLocationName}`} · ${
                     snapshot.diagnostics.is_stale
                       ? 'Stale cached fallback'
-                      : snapshot.diagnostics.openmeteo_aq_status !== 'ok' ||
-                          snapshot.diagnostics.openmeteo_weather_status !== 'ok'
+                      : !snapshot.weather?.is_available || !(snapshot.trend_24h?.length > 0)
                         ? 'Partial telemetry (retrying shortly)'
-                        : 'Live telemetry'
+                        : snapshot.diagnostics.openmeteo_aq_status !== 'ok' ||
+                            snapshot.diagnostics.openmeteo_weather_status !== 'ok'
+                          ? 'Live telemetry (backup weather)'
+                          : 'Live telemetry'
                   }`
                 : `Zone: ${activeLocationName}`}
             </span>
@@ -442,8 +444,7 @@ export default function OverviewPage() {
                 <span className="font-headline text-title-md text-on-surface tabular-nums">
                   {snapshot?.diagnostics?.is_stale
                     ? 'Stale'
-                    : snapshot?.diagnostics?.openmeteo_aq_status !== 'ok' ||
-                        snapshot?.diagnostics?.openmeteo_weather_status !== 'ok'
+                    : !snapshot?.weather?.is_available || !(snapshot?.trend_24h?.length > 0)
                       ? 'Partial'
                       : snapshot?.diagnostics?.cache_hit
                         ? 'Cached'

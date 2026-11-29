@@ -3,7 +3,7 @@
 import asyncio
 import logging
 import math
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
@@ -199,6 +199,11 @@ class OpenAQClient:
                         by_param[param] = candidate
 
                 measurements = list(by_param.values())
+                pm25_sensor_id = None
+                for sid, smeta in sensor_map.items():
+                    if smeta["parameter"] == "pm25":
+                        pm25_sensor_id = int(sid)
+                        break
 
                 coords = loc["coordinates"]
                 provider_name = (loc.get("provider") or {}).get("name") or "OpenAQ Community"
@@ -217,10 +222,47 @@ class OpenAQClient:
                         "measurements": measurements,
                         "last_updated": newest_ts,
                         "source": f"OpenAQ v3 · {provider_name}",
+                        "_pm25_sensor_id": pm25_sensor_id,
                     }
                 )
 
             return ("ok", f"Retrieved {len(stations)} nearby OpenAQ v3 station(s).", stations)
+
+    async def fetch_pm25_hourly_history(self, sensor_ids: List[int]) -> List[dict]:
+        """Fetch recent hourly PM2.5 averages from active OpenAQ sensors as a trend fallback."""
+        unique_ids = [int(sid) for sid in dict.fromkeys(sensor_ids) if sid]
+        if not self.api_key or not unique_ids:
+            return []
+
+        since = (datetime.now(timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        headers = {"X-API-Key": self.api_key, "Accept": "application/json"}
+        timeout = httpx.Timeout(connect=2.5, read=3.0, write=2.0, pool=2.0)
+
+        async def _query_one(client: httpx.AsyncClient, sid: int) -> List[dict]:
+            try:
+                resp = await client.get(
+                    f"/sensors/{sid}/hours",
+                    params={"datetime_from": since, "limit": 200},
+                )
+                if resp.status_code == 200:
+                    return resp.json().get("results") or []
+            except httpx.HTTPError:
+                pass
+            return []
+
+        async with httpx.AsyncClient(
+            base_url=self.base_url,
+            headers=headers,
+            timeout=timeout,
+            transport=self.transport,
+        ) as client:
+            batches = await asyncio.gather(*[_query_one(client, sid) for sid in unique_ids[:3]])
+
+        best: List[dict] = []
+        for rows in batches:
+            if len(rows) > len(best):
+                best = rows
+        return best
 
     async def _fetch_location_latest(
         self, client: httpx.AsyncClient, location_id: int, semaphore: asyncio.Semaphore

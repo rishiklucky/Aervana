@@ -58,9 +58,14 @@ class DatabaseManager:
         db["environmental_snapshots"].create_index(
             [("location_key", ASCENDING), ("fetched_at", DESCENDING)]
         )
-        db["environmental_snapshots"].create_index(
-            [("expires_at", ASCENDING)], expireAfterSeconds=0
-        )
+        snap_col = db["environmental_snapshots"]
+        if hasattr(snap_col, "index_information"):
+            try:
+                if "expires_at_1" in snap_col.index_information():
+                    snap_col.drop_index("expires_at_1")
+            except PyMongoError as exc:
+                logger.warning("Could not drop legacy snapshot TTL index (%s).", exc.__class__.__name__)
+        snap_col.create_index([("retain_until", ASCENDING)], expireAfterSeconds=0)
         db["action_plans"].create_index([("id", ASCENDING)])
         db["action_plans"].create_index(
             [("user_id", ASCENDING), ("plan_date", DESCENDING), ("location_key", ASCENDING)],

@@ -36,7 +36,10 @@ export default function TrendChartPanel({
             {range === '24h' ? '24-Hour Environmental Trend' : '7-Day Daily Average Trend'}
           </h2>
           <span className="font-body text-body-sm text-on-surface-variant">
-            Open-Meteo CAMS historical telemetry · {metricConfig.label}
+            {trendStatus !== 'ok' && hasData && !isStale
+              ? 'OpenAQ measured station history (CAMS backup)'
+              : 'Open-Meteo CAMS historical telemetry'}{' '}
+            · {metricConfig.label}
             {isStale && hasData && trendStatus !== 'ok' ? ' (cached fallback)' : ''}
           </span>
         </div>

@@ -20,8 +20,10 @@ export default function WeatherPanel({
   const feels = formatTemperature(weather.apparent_temperature_c, temperatureUnit);
   const forecast = (weather.hourly_forecast || []).slice(0, 6);
 
+  const isMetNorway = String(weather.source || '').includes('MET Norway');
+
   const badgeTone =
-    weather.is_available && isStale && weatherStatus !== 'ok'
+    weather.is_available && isStale && weatherStatus !== 'ok' && !isMetNorway
       ? 'moderate'
       : weather.is_available
         ? 'good'
@@ -30,10 +32,12 @@ export default function WeatherPanel({
           : 'info';
 
   const badgeLabel =
-    weather.is_available && isStale && weatherStatus !== 'ok'
+    weather.is_available && isStale && weatherStatus !== 'ok' && !isMetNorway
       ? 'Cached Fallback'
       : weather.is_available
-        ? 'Open-Meteo Live'
+        ? isMetNorway
+          ? 'MET Norway Live'
+          : 'Open-Meteo Live'
         : weatherStatus === 'rate_limited'
           ? 'Rate-Limited · Retrying'
           : 'Weather Unavailable';

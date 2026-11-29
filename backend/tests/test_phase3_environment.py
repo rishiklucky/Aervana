@@ -571,3 +571,133 @@ def test_action_plan_self_heals_when_weather_recovers(test_db) -> None:
         )
     )
     assert plan2.supporting_environmental_info.temperature_c == 27.4
+
+
+def test_metno_weather_nominatim_geocode_and_openaq_hours_fallback(test_db) -> None:
+    now = datetime.now(timezone.utc)
+    hour_iso = (now - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def openmeteo_429(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(429, headers={"Retry-After": "10"})
+
+    def backup_handler(req: httpx.Request) -> httpx.Response:
+        if "met.no" in str(req.url):
+            assert "Aervana" in req.headers.get("user-agent", "")
+            return httpx.Response(
+                200,
+                json={
+                    "properties": {
+                        "timeseries": [
+                            {
+                                "time": now.strftime("%Y-%m-%dT%H:00:00Z"),
+                                "data": {
+                                    "instant": {
+                                        "details": {
+                                            "air_temperature": 24.5,
+                                            "relative_humidity": 46.0,
+                                            "wind_speed": 2.5,
+                                            "wind_from_direction": 180.0,
+                                        }
+                                    },
+                                    "next_1_hours": {
+                                        "summary": {"symbol_code": "fair_day"},
+                                        "details": {"precipitation_amount": 0.0},
+                                    },
+                                },
+                            },
+                            {
+                                "time": (now + timedelta(hours=1)).strftime("%Y-%m-%dT%H:00:00Z"),
+                                "data": {
+                                    "instant": {"details": {"air_temperature": 25.0, "relative_humidity": 44.0, "wind_speed": 3.0, "wind_from_direction": 185.0}},
+                                    "next_1_hours": {"details": {"precipitation_amount": 0.0}},
+                                },
+                            },
+                        ]
+                    }
+                },
+            )
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "display_name": "Hyderabad, Telangana, India",
+                    "lat": "17.3840",
+                    "lon": "78.4564",
+                    "address": {"city": "Hyderabad", "state": "Telangana", "country": "India"},
+                }
+            ],
+        )
+
+    def openaq_handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path.endswith("/locations"):
+            return httpx.Response(
+                200,
+                json={
+                    "results": [
+                        {
+                            "id": 501,
+                            "name": "Somajiguda TSPCB",
+                            "locality": "Hyderabad",
+                            "country": {"name": "India"},
+                            "provider": {"name": "CPCB"},
+                            "coordinates": {"latitude": 17.42, "longitude": 78.45},
+                            "sensors": [
+                                {"id": 9001, "parameter": {"name": "pm25", "units": "µg/m³", "displayName": "PM2.5"}},
+                            ],
+                        }
+                    ]
+                },
+            )
+        if req.url.path.endswith("/locations/501/latest"):
+            return httpx.Response(
+                200,
+                json={"results": [{"sensorsId": 9001, "value": 31.2, "datetime": {"utc": hour_iso}}]},
+            )
+        if req.url.path.endswith("/sensors/9001/hours"):
+            return httpx.Response(
+                200,
+                json={
+                    "results": [
+                        {"value": 28.5, "period": {"datetimeFrom": {"utc": hour_iso}}},
+                        {"value": 31.2, "period": {"datetimeFrom": {"utc": now.strftime("%Y-%m-%dT%H:%M:%SZ")}}},
+                    ]
+                },
+            )
+        return httpx.Response(404)
+
+    settings = Settings(environment="test", openaq_api_key="test-key")
+    om_with_backup = OpenMeteoClient(
+        settings,
+        transport=httpx.MockTransport(openmeteo_429),
+        backup_transport=httpx.MockTransport(backup_handler),
+    )
+    aq_client = OpenAQClient(settings, transport=httpx.MockTransport(openaq_handler))
+
+    # Nominatim fallback when Open-Meteo geocoding hits 429
+    places = asyncio.run(search_locations("Hyderabad", settings, openmeteo_client=om_with_backup))
+    assert len(places) == 1
+    assert places[0]["source"] == "OpenStreetMap Nominatim"
+
+    # Cold start with Open-Meteo 429 -> MET Norway live weather + OpenAQ /hours trend curves!
+    snap = asyncio.run(
+        get_current_environment(
+            db=test_db,
+            settings=settings,
+            lat=17.384,
+            lon=78.4564,
+            location_name="Hyderabad · Telangana",
+            openaq_client=aq_client,
+            openmeteo_client=om_with_backup,
+        )
+    )
+    assert snap.weather.is_available is True
+    assert snap.weather.temperature_c == 24.5
+    assert snap.weather.wind_speed_kmh == 9.0
+    assert "MET Norway" in snap.weather.source
+    assert len(snap.trend_24h) >= 1
+    assert len(snap.trend_7d) >= 1
+
+    # Verify retain_until is stored separately (~7 days) so cache doc survives past expires_at for stale fallback
+    stored = test_db["environmental_snapshots"].find_one({"location_key": snap.location_key})
+    assert stored is not None
+    assert stored["retain_until"] > now + timedelta(days=6)

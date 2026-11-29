@@ -1097,4 +1097,30 @@ describe('Phase 2 & 3 Auth, Environmental Telemetry, Charts & Leaflet Map', () =
       )
     ).toBeInTheDocument();
   });
+
+  it('shows MET Norway Live and Backup Feed Live when weather & trends fall back to healthy backups', async () => {
+    setAuthToken('jwt-abc');
+    authApi.fetchCurrentSession.mockResolvedValue(MOCK_BUNDLE);
+    envApi.fetchCurrentEnvironment.mockResolvedValue({
+      ...MOCK_SNAPSHOT,
+      weather: {
+        ...MOCK_SNAPSHOT.weather,
+        temperature_c: 25.2,
+        source: 'MET Norway Locationforecast 2.0 (CC BY 4.0)',
+        is_available: true,
+      },
+      diagnostics: {
+        ...MOCK_SNAPSHOT.diagnostics,
+        openmeteo_aq_status: 'rate_limited',
+        openmeteo_weather_status: 'rate_limited',
+        is_stale: false,
+        cache_hit: false,
+      },
+    });
+
+    await renderApp('/air-quality');
+    expect(await screen.findByText('Backup Feed Live')).toBeInTheDocument();
+    expect(screen.getByText('MET Norway Live')).toBeInTheDocument();
+    expect(screen.getByText(/OpenAQ measured station history \(CAMS backup\)/i)).toBeInTheDocument();
+  });
 });

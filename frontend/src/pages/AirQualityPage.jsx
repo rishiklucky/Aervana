@@ -34,11 +34,20 @@ export default function AirQualityPage() {
       ? snapshot.aqi.sub_indices[snapshot.aqi.dominant_pollutant]
       : null;
 
+  const hasLiveWeather = Boolean(snapshot?.weather?.is_available);
+  const hasTrends = (snapshot?.trend_24h?.length || 0) > 0;
   const isProviderDegraded = Boolean(
     snapshot &&
-      (snapshot.diagnostics.openmeteo_aq_status !== 'ok' ||
-        snapshot.diagnostics.openmeteo_weather_status !== 'ok' ||
+      (!hasLiveWeather ||
+        !hasTrends ||
         ['rate_limited', 'upstream_error'].includes(snapshot.diagnostics.openaq_status))
+  );
+  const usingBackupFeed = Boolean(
+    snapshot &&
+      !snapshot.diagnostics.is_stale &&
+      !isProviderDegraded &&
+      (snapshot.diagnostics.openmeteo_aq_status !== 'ok' ||
+        snapshot.diagnostics.openmeteo_weather_status !== 'ok')
   );
   const ttlMinutesRemaining = snapshot?.diagnostics?.expires_at
     ? Math.max(0, Math.round((new Date(snapshot.diagnostics.expires_at).getTime() - Date.now()) / 60000))
@@ -105,6 +114,8 @@ export default function AirQualityPage() {
                     <StatusBadge tone="moderate" label="Cached Stale Fallback" />
                   ) : isProviderDegraded ? (
                     <StatusBadge tone="moderate" label="Partial Feed · Retrying Soon" />
+                  ) : usingBackupFeed ? (
+                    <StatusBadge tone="good" label="Backup Feed Live" showIcon={false} />
                   ) : snapshot.diagnostics.cache_hit ? (
                     <StatusBadge tone="info" label="Cached (< 20m TTL)" showIcon={false} />
                   ) : (
