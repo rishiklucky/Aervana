@@ -18,11 +18,11 @@ export default function StructuredAiCard({ message, onSelectFollowUp, disabled =
         <div className="flex items-center gap-xs text-primary flex-wrap">
           <Sparkles className="w-4 h-4 text-secondary shrink-0" aria-hidden="true" />
           <span className="font-title text-title-md">Aervana Intelligence</span>
-          <span className="rounded-full bg-surface-container-low px-sm py-0.5 font-label text-label-sm text-on-surface-variant">
+          {/* <span className="rounded-full bg-surface-container-low px-sm py-0.5 font-label text-label-sm text-on-surface-variant">
             {message.ai_provider_status === 'gemini_validated'
               ? `Gemini${message.ai_model ? ` · ${message.ai_model}` : ''}`
               : 'Deterministic Context'}
-          </span>
+          </span> */}
         </div>
         <StatusBadge
           tone={structured.badge_tone || 'info'}
